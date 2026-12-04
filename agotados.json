@@ -1,5 +1,5 @@
 {
-  "actualizado": "2026-12-03T12:04:51.685Z",
+  "actualizado": "2026-12-04T12:22:20.592Z",
   "items": [
     {
       "id": "1",
@@ -582,7 +582,31 @@
       "checklist": true
     },
     {
+      "id": "364",
+      "checklist": true
+    },
+    {
+      "id": "367",
+      "checklist": true
+    },
+    {
+      "id": "369",
+      "checklist": true
+    },
+    {
       "id": "371",
+      "checklist": true
+    },
+    {
+      "id": "373",
+      "checklist": true
+    },
+    {
+      "id": "374",
+      "checklist": true
+    },
+    {
+      "id": "375",
       "checklist": true
     },
     {
@@ -994,6 +1018,10 @@
       "checklist": false
     },
     {
+      "id": "352",
+      "checklist": false
+    },
+    {
       "id": "357",
       "checklist": false
     },
@@ -1019,6 +1047,10 @@
     },
     {
       "id": "388",
+      "checklist": false
+    },
+    {
+      "id": "398",
       "checklist": false
     },
     {
@@ -1262,15 +1294,19 @@
       "checklist": false
     },
     {
-      "id": "352",
-      "checklist": false
-    },
-    {
       "id": "358",
       "checklist": false
     },
     {
-      "id": "374",
+      "id": "362",
+      "checklist": false
+    },
+    {
+      "id": "370",
+      "checklist": false
+    },
+    {
+      "id": "372",
       "checklist": false
     },
     {
@@ -1307,10 +1343,6 @@
     },
     {
       "id": "397",
-      "checklist": false
-    },
-    {
-      "id": "398",
       "checklist": false
     },
     {
@@ -1594,19 +1626,15 @@
       "checklist": false
     },
     {
-      "id": "362",
-      "checklist": false
-    },
-    {
-      "id": "369",
-      "checklist": false
-    },
-    {
-      "id": "370",
+      "id": "363",
       "checklist": false
     },
     {
       "id": "385",
+      "checklist": false
+    },
+    {
+      "id": "414",
       "checklist": false
     },
     {
@@ -1742,6 +1770,10 @@
       "checklist": false
     },
     {
+      "id": "255",
+      "checklist": false
+    },
+    {
       "id": "259",
       "checklist": false
     },
@@ -1758,14 +1790,6 @@
       "checklist": false
     },
     {
-      "id": "363",
-      "checklist": false
-    },
-    {
-      "id": "364",
-      "checklist": false
-    },
-    {
       "id": "365",
       "checklist": false
     },
@@ -1774,27 +1798,11 @@
       "checklist": false
     },
     {
-      "id": "367",
-      "checklist": false
-    },
-    {
-      "id": "372",
-      "checklist": false
-    },
-    {
-      "id": "373",
-      "checklist": false
-    },
-    {
-      "id": "375",
+      "id": "368",
       "checklist": false
     },
     {
       "id": "413",
-      "checklist": false
-    },
-    {
-      "id": "414",
       "checklist": false
     },
     {
@@ -1887,10 +1895,6 @@
     },
     {
       "id": "229",
-      "checklist": false
-    },
-    {
-      "id": "255",
       "checklist": false
     },
     {
@@ -2002,10 +2006,6 @@
       "checklist": false
     },
     {
-      "id": "368",
-      "checklist": false
-    },
-    {
       "id": "405",
       "checklist": false
     },
@@ -2042,6 +2042,10 @@
       "checklist": false
     },
     {
+      "id": "337",
+      "checklist": false
+    },
+    {
       "id": "347",
       "checklist": false
     },
@@ -2063,10 +2067,6 @@
     },
     {
       "id": "336",
-      "checklist": false
-    },
-    {
-      "id": "337",
       "checklist": false
     },
     {
@@ -2158,11 +2158,11 @@
       "checklist": false
     },
     {
-      "id": "842",
+      "id": "844",
       "checklist": false
     },
     {
-      "id": "844",
+      "id": "842",
       "checklist": false
     },
     {
