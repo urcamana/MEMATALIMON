@@ -1,0 +1,685 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#9B6BBE">
+<title>Parlante Bluetooth · Me Mata Limón!</title>
+<style>
+  :root {
+    --bg: #F3EDF8;
+    --surface: #FFFFFF;
+    --surface-2: #F7F2FC;
+    --border: #D8C4EC;
+    --text: #2D1B3D;
+    --muted: #7A6A8C;
+    --acc: #9B6BBE;
+    --water: #2B8AC6;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    padding: 16px;
+  }
+  .wrap { max-width: 580px; margin: 0 auto; }
+  .top {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 14px;
+  }
+  h1 { margin: 0; font-size: 1.3rem; }
+  .nav-link {
+    text-decoration: none;
+    background: var(--surface);
+    color: var(--text);
+    border: 1px solid var(--border);
+    padding: 7px 12px;
+    border-radius: 10px;
+    font-size: 0.84rem;
+    font-weight: 700;
+  }
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 14px;
+    margin-bottom: 12px;
+    box-shadow: 0 4px 16px rgba(155, 107, 190, 0.08);
+  }
+  .sec {
+    font-size: 0.78rem;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    color: var(--muted);
+    margin: 14px 0 8px;
+  }
+  .btns { display: flex; flex-wrap: wrap; gap: 8px; }
+  button {
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--text);
+    padding: 9px 13px;
+    border-radius: 11px;
+    font-size: 0.88rem;
+    font-weight: 700;
+    cursor: pointer;
+  }
+  button.primary, button.on {
+    background: var(--acc);
+    color: #FFFFFF;
+    border-color: var(--acc);
+  }
+  button.water {
+    background: var(--water);
+    color: #FFFFFF;
+    border-color: var(--water);
+  }
+  .chan { padding: 10px 14px; margin-bottom: 8px; }
+  .chan .row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-weight: 700;
+    font-size: 0.9rem;
+    margin-bottom: 4px;
+  }
+  .chan .row span:last-child { color: var(--acc); font-variant-numeric: tabular-nums; }
+  input[type="range"] { width: 100%; accent-color: var(--acc); cursor: pointer; }
+  .hint { font-size: 0.8rem; color: var(--muted); line-height: 1.4; margin-top: 6px; }
+  .st {
+    text-align: center;
+    font-size: 0.85rem;
+    color: var(--muted);
+    margin-top: 12px;
+    min-height: 1.3em;
+    font-weight: 600;
+  }
+  #resume { display: none; width: 100%; margin-bottom: 12px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <h1>Parlante Bluetooth</h1>
+    <a class="nav-link" href="microfono.html">Ir a Micrófono →</a>
+  </header>
+
+  <!-- Expulsor de agua / limpieza -->
+  <div class="card">
+    <div style="font-weight:700; margin-bottom:6px;">Expulsor de agua y limpieza de rejilla</div>
+    <div class="btns">
+      <button id="btnWater" class="water" type="button" onclick="toggleWaterEject()">Pulso expulsor (165 Hz)</button>
+      <button type="button" onclick="runSweep()">Barrido de limpieza (80–800 Hz)</button>
+      <button type="button" onclick="stopAllTools()">Detener tono</button>
+    </div>
+    <div class="hint">Colocá el parlante boca abajo o con la rejilla hacia afuera y subí el volumen de forma gradual sin saturar.</div>
+  </div>
+
+  <!-- Generador de tonos y frecuencias -->
+  <div class="card">
+    <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+      <span style="font-weight:700;">Generador de frecuencias</span>
+      <span id="freqVal" style="font-weight:800; color:var(--acc);">440 Hz</span>
+    </div>
+    <input id="freqSlider" type="range" min="40" max="12000" value="440" style="margin-top:8px;" oninput="onFreqChange(this.value)">
+    <div class="btns" style="margin-top:8px;">
+      <button type="button" onclick="setFreqPreset(80)">Graves 80 Hz</button>
+      <button type="button" onclick="setFreqPreset(440)">Tono 440 Hz</button>
+      <button type="button" onclick="setFreqPreset(2500)">Medios 2.5 kHz</button>
+      <button type="button" onclick="setFreqPreset(8000)">Agudos 8 kHz</button>
+      <button id="btnTone" class="primary" type="button" onclick="toggleCustomTone()">Reproducir tono</button>
+    </div>
+    <div class="btns" style="margin-top:8px;">
+      <button id="btnWake" type="button" onclick="toggleWakeLock()">Mantener pantalla activa: OFF</button>
+    </div>
+  </div>
+
+  <button id="resume" class="primary" onclick="resumeSaved()">Reanudar la última mezcla</button>
+
+  <div class="card" style="border-color: var(--acc);">
+    <div class="row" style="display:flex; justify-content:space-between; font-weight:700; margin-bottom:4px;">
+      <span>Volumen general</span>
+      <span id="v-vol" style="color:var(--acc);">85%</span>
+    </div>
+    <input type="range" id="s-vol" min="0" max="100" value="85" aria-label="Volumen general">
+  </div>
+
+  <div class="sec">Ambientes y ruidos</div>
+  <div class="btns" id="presets"></div>
+
+  <div id="groups"></div>
+
+  <div class="sec">Temporizador</div>
+  <div class="btns">
+    <button id="t-15" onclick="setTimer(15)">15 min</button>
+    <button id="t-30" onclick="setTimer(30)">30 min</button>
+    <button id="t-60" onclick="setTimer(60)">60 min</button>
+    <button id="t-120" onclick="setTimer(120)">2 h</button>
+    <button id="t-0" class="on" onclick="setTimer(0)">Sin límite</button>
+  </div>
+  <div class="st" id="st" role="status">Listo para probar el parlante</div>
+</div>
+
+<script>
+const GROUPS = [
+  ['Agua', [['rain','Lluvia suave'], ['stream','Arroyo'], ['waves','Olas del mar']]],
+  ['Aire', [['wind','Viento en árboles'], ['thun','Truenos lejanos']]],
+  ['Ruidos', [['white','Ruido blanco'], ['pink','Ruido rosa'], ['brown','Ruido marrón (profundo)']]],
+  ['Naturaleza', [['crick','Grillos'], ['frog','Ranas'], ['bird','Pájaros'], ['fire','Fogata']]]
+];
+const KEYS = GROUPS.flatMap(g => g[1].map(c => c[0]));
+const GAIN = { rain:1, stream:1, waves:1, wind:1, thun:1, white:.7, pink:1, brown:1, crick:1, frog:1, bird:1, fire:1 };
+const PRESETS = {
+  'Tormenta':       { rain:65, wind:35, thun:45, brown:30 },
+  'Dormir':         { brown:75, wind:15 },
+  'Selva de noche': { crick:55, frog:35, rain:20, stream:15 },
+  'Mar':            { waves:70, wind:20, bird:10 },
+  'Fogata':         { fire:65, crick:25, wind:10 },
+  'Amanecer':       { bird:55, stream:30, wind:15 },
+  'Silenciar':      {}
+};
+
+const level = {};
+let vol = 0.85;
+KEYS.forEach(k => level[k] = 0);
+
+function buildUI(){
+  const box = document.getElementById('groups');
+  GROUPS.forEach(([gname, list]) => {
+    const h = document.createElement('div'); h.className = 'sec'; h.textContent = gname;
+    box.appendChild(h);
+    list.forEach(([k, name]) => {
+      const c = document.createElement('div'); c.className = 'card chan';
+      c.innerHTML = '<div class="row"><span></span><span id="v-' + k + '">0%</span></div>' +
+        '<input type="range" id="s-' + k + '" min="0" max="100" value="0">';
+      c.querySelector('span').textContent = name;
+      c.querySelector('input').setAttribute('aria-label', name);
+      box.appendChild(c);
+      c.querySelector('input').addEventListener('input', e => setLevel(k, +e.target.value));
+    });
+  });
+  const pb = document.getElementById('presets');
+  Object.keys(PRESETS).forEach(n => {
+    const b = document.createElement('button'); b.textContent = n;
+    b.onclick = () => applyPreset(n);
+    pb.appendChild(b);
+  });
+}
+
+function showLevel(k){
+  document.getElementById('s-' + k).value = level[k];
+  document.getElementById('v-' + k).textContent = level[k] + '%';
+}
+
+function say(t){
+  document.getElementById('st').textContent = t;
+  updateMediaSession(t);
+}
+
+let ctx = null, master = null, bufs = {}, chans = {};
+let toneOsc = null, toneGain = null, waterInterval = null, waterActive = false, toneActive = false;
+let wakeSentinel = null, wakeEnabled = false;
+
+function rnd(a, b){ return a + Math.random() * (b - a); }
+
+function initAudio(){
+  if(ctx) return;
+  ctx = new (window.AudioContext || window.webkitAudioContext)();
+  const comp = ctx.createDynamicsCompressor();
+  comp.threshold.value = -16; comp.knee.value = 20; comp.ratio.value = 6;
+  comp.attack.value = 0.01; comp.release.value = 0.25;
+  master = ctx.createGain(); master.gain.value = vol;
+  master.connect(comp); comp.connect(ctx.destination);
+  makeBuffers();
+}
+
+function updateMediaSession(titleText){
+  if(!('mediaSession' in navigator)) return;
+  try{
+    navigator.mediaSession.metadata = new MediaMetadata({
+      title: titleText || 'Suite Parlante',
+      artist: 'Me Mata Limón!'
+    });
+    navigator.mediaSession.setActionHandler('stop', () => {
+      stopAllTools();
+      applyLevels({});
+      say('Detenido');
+    });
+  } catch(e){}
+}
+
+async function toggleWakeLock(){
+  const btn = document.getElementById('btnWake');
+  if(!wakeEnabled){
+    if(!('wakeLock' in navigator)){
+      say('Este navegador no soporta Wake Lock.');
+      return;
+    }
+    try{
+      wakeSentinel = await navigator.wakeLock.request('screen');
+      wakeEnabled = true;
+      btn.classList.add('on');
+      btn.textContent = 'Mantener pantalla activa: ON';
+      wakeSentinel.addEventListener('release', () => {
+        if(wakeEnabled){
+          wakeEnabled = false;
+          btn.classList.remove('on');
+          btn.textContent = 'Mantener pantalla activa: OFF';
+        }
+      });
+      say('Pantalla mantenida encendida');
+    } catch(e){
+      say('No se pudo activar el bloqueo de pantalla.');
+    }
+  } else {
+    wakeEnabled = false;
+    btn.classList.remove('on');
+    btn.textContent = 'Mantener pantalla activa: OFF';
+    if(wakeSentinel){
+      try{ await wakeSentinel.release(); }catch(e){}
+      wakeSentinel = null;
+    }
+    say('Bloqueo de pantalla desactivado');
+  }
+}
+
+function onFreqChange(val){
+  document.getElementById('freqVal').textContent = val + ' Hz';
+  if(toneOsc && ctx){
+    toneOsc.frequency.setTargetAtTime(+val, ctx.currentTime, 0.03);
+  }
+}
+
+function setFreqPreset(hz){
+  document.getElementById('freqSlider').value = hz;
+  onFreqChange(hz);
+  startCustomTone(+hz);
+}
+
+function startCustomTone(hz){
+  initAudio();
+  if(ctx.state === 'suspended') ctx.resume();
+  stopToneOnly();
+  toneOsc = ctx.createOscillator();
+  toneGain = ctx.createGain();
+  toneOsc.type = 'sine';
+  toneOsc.frequency.value = hz;
+  toneGain.gain.value = 0.22;
+  toneOsc.connect(toneGain);
+  toneGain.connect(master);
+  toneOsc.start();
+  toneActive = true;
+  document.getElementById('btnTone').textContent = 'Detener tono';
+  say('Tono activo: ' + hz + ' Hz');
+}
+
+function stopToneOnly(){
+  if(waterInterval){ clearInterval(waterInterval); waterInterval = null; }
+  waterActive = false;
+  document.getElementById('btnWater').classList.remove('on');
+  if(toneOsc){
+    try{ toneOsc.stop(); toneOsc.disconnect(); }catch(e){}
+    toneOsc = null;
+  }
+  if(toneGain){
+    try{ toneGain.disconnect(); }catch(e){}
+    toneGain = null;
+  }
+  toneActive = false;
+  document.getElementById('btnTone').textContent = 'Reproducir tono';
+}
+
+function toggleCustomTone(){
+  if(toneActive){
+    stopToneOnly();
+    say('Tono detenido');
+  } else {
+    startCustomTone(+document.getElementById('freqSlider').value);
+  }
+}
+
+function toggleWaterEject(){
+  if(waterActive){
+    stopToneOnly();
+    say('Expulsor de agua detenido');
+    return;
+  }
+  initAudio();
+  if(ctx.state === 'suspended') ctx.resume();
+  stopToneOnly();
+  waterActive = true;
+  document.getElementById('btnWater').classList.add('on');
+  say('Expulsor de agua activo (pulsos 165 Hz)');
+
+  let pulseOn = false;
+  waterInterval = setInterval(() => {
+    if(!ctx) return;
+    const now = ctx.currentTime;
+    const o = ctx.createOscillator();
+    const g = ctx.createGain();
+    o.type = 'sine';
+    o.frequency.setValueAtTime(165, now);
+    pulseOn = !pulseOn;
+    g.gain.setValueAtTime(0.001, now);
+    g.gain.linearRampToValueAtTime(pulseOn ? 0.35 : 0.22, now + 0.04);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.36);
+    o.connect(g); g.connect(master);
+    o.onended = () => { try{ g.disconnect(); }catch(e){} };
+    o.start(now); o.stop(now + 0.38);
+  }, 420);
+}
+
+function runSweep(){
+  initAudio();
+  if(ctx.state === 'suspended') ctx.resume();
+  stopToneOnly();
+  const now = ctx.currentTime;
+  const o = ctx.createOscillator();
+  const g = ctx.createGain();
+  o.type = 'sine';
+  o.frequency.setValueAtTime(80, now);
+  o.frequency.exponentialRampToValueAtTime(800, now + 3.0);
+  g.gain.setValueAtTime(0.25, now);
+  g.gain.exponentialRampToValueAtTime(0.001, now + 3.1);
+  o.connect(g); g.connect(master);
+  o.onended = () => { try{ g.disconnect(); }catch(e){} };
+  o.start(now); o.stop(now + 3.15);
+  say('Barrido de limpieza 80 Hz → 800 Hz');
+}
+
+function stopAllTools(){
+  stopToneOnly();
+  say('Tono detenido');
+}
+
+function makeBuffers(){
+  const sr = ctx.sampleRate, len = sr * 5;
+  const w = ctx.createBuffer(1, len, sr), dw = w.getChannelData(0);
+  for(let i = 0; i < len; i++) dw[i] = Math.random() * 2 - 1;
+  bufs.white = w;
+
+  const p = ctx.createBuffer(1, len, sr), dp = p.getChannelData(0);
+  let b0 = 0, b1 = 0, b2 = 0, b3 = 0, b4 = 0, b5 = 0, b6 = 0;
+  for(let i = 0; i < len; i++){
+    const x = Math.random() * 2 - 1;
+    b0 = 0.99886 * b0 + x * 0.0555179; b1 = 0.99332 * b1 + x * 0.0750759;
+    b2 = 0.96900 * b2 + x * 0.1538520; b3 = 0.86650 * b3 + x * 0.3104856;
+    b4 = 0.55000 * b4 + x * 0.5329522; b5 = -0.7616 * b5 - x * 0.0168980;
+    dp[i] = (b0 + b1 + b2 + b3 + b4 + b5 + b6 + x * 0.5362) * 0.11;
+    b6 = x * 0.115926;
+  }
+  bufs.pink = p;
+
+  const br = ctx.createBuffer(1, len, sr), db = br.getChannelData(0);
+  let last = 0;
+  for(let i = 0; i < len; i++){
+    const x = Math.random() * 2 - 1;
+    last = (last + 0.02 * x) / 1.02;
+    db[i] = last * 2.8;
+  }
+  bufs.brown = br;
+}
+
+function boom(dest){
+  if(!ctx) return;
+  const s = ctx.createBufferSource(); s.buffer = bufs.brown;
+  const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 440;
+  const e = ctx.createGain(); const t = ctx.currentTime;
+  e.gain.setValueAtTime(0.05, t);
+  e.gain.linearRampToValueAtTime(1.6, t + 0.18);
+  e.gain.exponentialRampToValueAtTime(0.001, t + 3.8);
+  s.connect(f); f.connect(e); e.connect(dest);
+  s.onended = () => { try{ e.disconnect(); }catch(x){} };
+  s.start(t, rnd(0, 1)); s.stop(t + 3.9);
+}
+
+function build(k){
+  const out = ctx.createGain(); out.gain.value = 0; out.connect(master);
+  const nodes = [], timers = [];
+  const keep = n => { nodes.push(n); return n; };
+  const loop = b => {
+    const s = ctx.createBufferSource(); s.buffer = bufs[b]; s.loop = true;
+    s.start(0, Math.random() * 4); nodes.push(s); return s;
+  };
+  const filt = (type, f, q) => {
+    const x = keep(ctx.createBiquadFilter()); x.type = type; x.frequency.value = f;
+    if(q) x.Q.value = q; return x;
+  };
+  const gain = v => { const g = keep(ctx.createGain()); g.gain.value = v; return g; };
+  const lfo = (hz, depth, target) => {
+    const o = keep(ctx.createOscillator()); o.frequency.value = hz;
+    const g = gain(depth); o.connect(g); g.connect(target); o.start();
+  };
+  const every = (fn, a, b) => {
+    const run = () => { fn(); timers.push(setTimeout(run, rnd(a, b))); };
+    timers.push(setTimeout(run, rnd(a, b) / 2));
+  };
+  const osc = (type, f) => {
+    const o = ctx.createOscillator(); o.type = type; o.frequency.value = f; return o;
+  };
+
+  if(k === 'rain'){
+    const f = filt('bandpass', 1200, 0.6), g = gain(0.45);
+    loop('white').connect(f); f.connect(g); g.connect(out);
+    const f2 = filt('highpass', 4500), g2 = gain(0.08);
+    loop('white').connect(f2); f2.connect(g2); g2.connect(out);
+  } else if(k === 'brown'){
+    const g = gain(0.9); loop('brown').connect(g); g.connect(out);
+  } else if(k === 'wind'){
+    const f = filt('bandpass', 540, 2.0), g = gain(0.75);
+    loop('white').connect(f); f.connect(g); g.connect(out);
+    lfo(0.18, 260, f.frequency); lfo(0.07, 0.25, g.gain);
+  } else if(k === 'thun'){
+    every(() => { if(Math.random() < 0.65) boom(out); }, 4500, 6500);
+  } else if(k === 'white'){
+    const g = gain(0.35); loop('white').connect(g); g.connect(out);
+  } else if(k === 'pink'){
+    const g = gain(0.9); loop('pink').connect(g); g.connect(out);
+  } else if(k === 'waves'){
+    const f = filt('lowpass', 900), g = gain(0.55);
+    loop('pink').connect(f); f.connect(g); g.connect(out);
+    lfo(0.1, 0.45, g.gain); lfo(0.1, 600, f.frequency);
+    const f2 = filt('highpass', 2500), g2 = gain(0.1);
+    loop('white').connect(f2); f2.connect(g2); g2.connect(out); lfo(0.1, 0.1, g2.gain);
+  } else if(k === 'stream'){
+    const f = filt('bandpass', 1000, 0.9), g = gain(0.3);
+    loop('white').connect(f); f.connect(g); g.connect(out);
+    const f2 = filt('bandpass', 650, 4), g2 = gain(0.3);
+    loop('white').connect(f2); f2.connect(g2); g2.connect(out);
+    lfo(5, 0.25, g2.gain); lfo(8.3, 0.2, g2.gain);
+  } else if(k === 'fire'){
+    const f = filt('lowpass', 180), g = gain(0.5);
+    loop('brown').connect(f); f.connect(g); g.connect(out);
+    every(() => {
+      const t = ctx.currentTime;
+      const s = ctx.createBufferSource(); s.buffer = bufs.white;
+      const bp = ctx.createBiquadFilter(); bp.type = 'bandpass';
+      bp.frequency.value = rnd(1800, 6000); bp.Q.value = 1.5;
+      const e = ctx.createGain();
+      const pk = Math.random() < 0.12 ? rnd(0.7, 1.2) : rnd(0.12, 0.5);
+      e.gain.setValueAtTime(0, t);
+      e.gain.linearRampToValueAtTime(pk, t + 0.002);
+      e.gain.exponentialRampToValueAtTime(0.001, t + rnd(0.015, 0.07));
+      s.connect(bp); bp.connect(e); e.connect(out);
+      s.onended = () => { try{ e.disconnect(); }catch(x){} };
+      s.start(t, rnd(0, 4)); s.stop(t + 0.09);
+    }, 40, 380);
+  } else if(k === 'crick'){
+    [4300, 4650, 5000].forEach(freq => {
+      const o = keep(osc('sine', freq)), g = gain(0);
+      o.connect(g); g.connect(out); o.start();
+      every(() => {
+        const t0 = ctx.currentTime + 0.02, n = 3 + Math.floor(Math.random() * 4);
+        for(let i = 0; i < n; i++){
+          const t = t0 + i * 0.055;
+          g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.05, t + 0.012); g.gain.linearRampToValueAtTime(0, t + 0.042);
+        }
+      }, 650, 1200);
+    });
+  } else if(k === 'frog'){
+    const croak = f0 => {
+      const t = ctx.currentTime + 0.02;
+      const o = osc('sawtooth', f0), lp = ctx.createBiquadFilter(), g = ctx.createGain();
+      lp.type = 'lowpass'; lp.frequency.value = 700;
+      o.frequency.setValueAtTime(f0 * 1.15, t); o.frequency.linearRampToValueAtTime(f0, t + 0.12);
+      for(let j = 0; j < 2; j++){
+        const s = t + j * 0.14;
+        g.gain.setValueAtTime(0, s); g.gain.linearRampToValueAtTime(0.22, s + 0.02); g.gain.linearRampToValueAtTime(0, s + 0.11);
+      }
+      o.connect(lp); lp.connect(g); g.connect(out);
+      o.onended = () => { try{ g.disconnect(); }catch(x){} };
+      o.start(t); o.stop(t + 0.4);
+    };
+    every(() => {
+      croak(rnd(150, 260));
+      if(Math.random() < 0.5) setTimeout(() => ctx && croak(rnd(180, 300)), rnd(200, 600));
+    }, 900, 3200);
+  } else if(k === 'bird'){
+    every(() => {
+      const n = 2 + Math.floor(Math.random() * 4);
+      let t = ctx.currentTime + 0.02;
+      const base = rnd(2200, 4200);
+      for(let i = 0; i < n; i++){
+        const d = rnd(0.06, 0.14);
+        const o = osc('sine', base), g = ctx.createGain();
+        o.frequency.setValueAtTime(base * rnd(0.9, 1.1), t); o.frequency.linearRampToValueAtTime(base * rnd(0.7, 1.4), t + d);
+        g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.05, t + d * 0.3); g.gain.linearRampToValueAtTime(0, t + d);
+        o.connect(g); g.connect(out);
+        o.onended = () => { try{ g.disconnect(); }catch(x){} };
+        o.start(t); o.stop(t + d + 0.02);
+        t += d + rnd(0.03, 0.08);
+      }
+    }, 1500, 6500);
+  }
+
+  return {
+    out,
+    stop(){
+      timers.forEach(id => { clearTimeout(id); clearInterval(id); });
+      nodes.forEach(n => {
+        try{ if(n.stop) n.stop(); }catch(e){}
+        try{ n.disconnect(); }catch(e){}
+      });
+      try{ out.disconnect(); }catch(e){}
+    }
+  };
+}
+
+function setLevel(k, v, fromPreset){
+  const prev = level[k];
+  level[k] = v;
+  showLevel(k);
+  if(v > 0){
+    initAudio();
+    if(ctx.state === 'suspended') ctx.resume();
+    let c = chans[k];
+    if(c && c.kill){ clearTimeout(c.kill); c.kill = null; }
+    if(!c){ c = chans[k] = build(k); }
+    c.out.gain.setTargetAtTime(v / 100 * GAIN[k], ctx.currentTime, 0.1);
+    if(k === 'thun' && prev === 0) boom(c.out);
+  } else if(chans[k]){
+    const c = chans[k];
+    c.out.gain.setTargetAtTime(0, ctx.currentTime, 0.08);
+    c.kill = setTimeout(() => {
+      if(level[k] === 0 && chans[k] === c){ c.stop(); delete chans[k]; }
+    }, 700);
+  }
+  if(!fromPreset) save();
+}
+
+function applyLevels(map){
+  KEYS.forEach(k => setLevel(k, map[k] || 0, true));
+  save();
+}
+
+function applyPreset(name){
+  applyLevels(PRESETS[name]);
+  say(name === 'Silenciar' ? 'Silencio' : 'Ambiente: ' + name);
+}
+
+const sVol = document.getElementById('s-vol');
+sVol.addEventListener('input', () => {
+  vol = sVol.value / 100;
+  document.getElementById('v-vol').textContent = sVol.value + '%';
+  if(master) master.gain.setTargetAtTime(vol, ctx.currentTime, 0.05);
+  save();
+});
+
+function save(){
+  try{ localStorage.setItem('mml_snd_mix', JSON.stringify({ lv: level, vol })); }catch(e){}
+}
+
+let saved = null;
+function loadSaved(){
+  try{ saved = JSON.parse(localStorage.getItem('mml_snd_mix') || 'null'); }catch(e){ saved = null; }
+  if(!saved) return;
+  if(typeof saved.vol === 'number'){
+    vol = Math.min(1, Math.max(0, saved.vol));
+    sVol.value = Math.round(vol * 100);
+    document.getElementById('v-vol').textContent = sVol.value + '%';
+  }
+  const any = KEYS.some(k => saved.lv && saved.lv[k] > 0);
+  if(any){
+    KEYS.forEach(k => { level[k] = saved.lv[k] || 0; showLevel(k); });
+    document.getElementById('resume').style.display = 'block';
+  }
+}
+
+function resumeSaved(){
+  const lv = {};
+  KEYS.forEach(k => { lv[k] = (saved && saved.lv && saved.lv[k]) || 0; });
+  KEYS.forEach(k => { level[k] = 0; });
+  applyLevels(lv);
+  document.getElementById('resume').style.display = 'none';
+  say('Mezcla reanudada');
+}
+
+let timerInt = null, endTs = 0;
+function markTimer(mins){
+  document.querySelectorAll('[id^=t-]').forEach(b => b.classList.remove('on'));
+  const el = document.getElementById('t-' + mins);
+  if(el) el.classList.add('on');
+}
+
+function setTimer(mins){
+  clearInterval(timerInt);
+  markTimer(mins);
+  if(master) master.gain.setTargetAtTime(vol, ctx.currentTime, 0.05);
+  if(!mins){ endTs = 0; say('Reproducción continua'); return; }
+  endTs = Date.now() + mins * 60000;
+  const tick = () => {
+    const rem = endTs - Date.now();
+    if(rem <= 0){
+      clearInterval(timerInt);
+      applyLevels({});
+      markTimer(0);
+      if(master) master.gain.setTargetAtTime(vol, ctx.currentTime + 1, 0.05);
+      say('Apagado por temporizador');
+      return;
+    }
+    if(rem < 30000 && master) master.gain.setTargetAtTime(vol * (rem / 30000), ctx.currentTime, 0.3);
+    const m = Math.floor(rem / 60000), s = Math.floor((rem % 60000) / 1000);
+    say('Se apaga en ' + m + ':' + String(s).padStart(2, '0'));
+  };
+  tick();
+  timerInt = setInterval(tick, 1000);
+}
+
+document.addEventListener('visibilitychange', () => {
+  if(ctx && ctx.state === 'suspended' && !document.hidden) ctx.resume();
+  if(wakeEnabled && !document.hidden && ('wakeLock' in navigator)){
+    navigator.wakeLock.request('screen').then(s => { wakeSentinel = s; }).catch(() => {});
+  }
+});
+
+buildUI();
+loadSaved();
+</script>
+</body>
+</html>

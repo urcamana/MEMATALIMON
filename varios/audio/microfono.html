@@ -1,0 +1,622 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#9B6BBE">
+<title>Estudio de Micrófono y Teleprompter · Me Mata Limón!</title>
+<style>
+  :root {
+    --bg: #F3EDF8;
+    --surface: #FFFFFF;
+    --surface-2: #F7F2FC;
+    --border: #D8C4EC;
+    --text: #2D1B3D;
+    --muted: #7A6A8C;
+    --acc: #9B6BBE;
+    --ok: #2E9E6B;
+    --warn: #D9485F;
+    --tp-bg: #16111E;
+    --tp-fg: #FAF6FF;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    padding: 16px;
+  }
+  .wrap { max-width: 600px; margin: 0 auto; }
+  .top {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 14px;
+  }
+  h1 { margin: 0; font-size: 1.25rem; }
+  .nav-link {
+    text-decoration: none;
+    background: var(--surface);
+    color: var(--text);
+    border: 1px solid var(--border);
+    padding: 7px 12px;
+    border-radius: 10px;
+    font-size: 0.84rem;
+    font-weight: 700;
+  }
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 15px;
+    margin-bottom: 12px;
+    box-shadow: 0 4px 16px rgba(155, 107, 190, 0.08);
+  }
+  label {
+    display: block;
+    font-size: 0.8rem;
+    font-weight: 700;
+    color: var(--muted);
+    margin-bottom: 5px;
+  }
+  select, textarea, input[type="range"] {
+    width: 100%;
+    font-family: inherit;
+  }
+  select {
+    padding: 9px 11px;
+    border-radius: 10px;
+    border: 1px solid var(--border);
+    background: var(--surface-2);
+    color: var(--text);
+    font-size: 0.9rem;
+    margin-bottom: 10px;
+  }
+  input[type="range"] { accent-color: var(--acc); cursor: pointer; }
+  .meter-wrap {
+    height: 18px;
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    overflow: hidden;
+    margin: 8px 0 6px;
+  }
+  .meter-bar {
+    height: 100%;
+    width: 0%;
+    background: var(--ok);
+    transition: width 0.06s linear, background-color 0.15s ease;
+  }
+  .meter-bar.peak { background: var(--warn); }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .row-between { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 0.84rem; font-weight: 700; }
+  button {
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--text);
+    padding: 9px 13px;
+    border-radius: 11px;
+    font-size: 0.88rem;
+    font-weight: 700;
+    cursor: pointer;
+  }
+  button.primary, button.on {
+    background: var(--acc);
+    color: #FFFFFF;
+    border-color: var(--acc);
+  }
+  button.rec { background: var(--warn); color: #FFFFFF; border-color: var(--warn); }
+  button.ok { background: var(--ok); color: #FFFFFF; border-color: var(--ok); }
+  button:disabled { opacity: 0.45; cursor: not-allowed; }
+  textarea.script-input {
+    min-height: 82px;
+    border-radius: 12px;
+    border: 1px solid var(--border);
+    background: var(--surface-2);
+    color: var(--text);
+    padding: 10px 12px;
+    font-size: 0.92rem;
+    resize: vertical;
+  }
+  .tp-box {
+    margin-top: 10px;
+    height: 185px;
+    overflow-y: auto;
+    background: var(--tp-bg);
+    color: var(--tp-fg);
+    border-radius: 14px;
+    padding: 16px;
+    line-height: 1.45;
+    font-size: 24px;
+    font-weight: 700;
+    border: 2px solid #35284A;
+  }
+  .tp-box.mirror { transform: scaleX(-1); }
+  .tp-text { white-space: pre-wrap; padding-bottom: 120px; }
+  .hint { font-size: 0.78rem; color: var(--muted); line-height: 1.4; margin-top: 8px; }
+  .st { font-size: 0.84rem; color: var(--muted); font-weight: 600; margin-top: 8px; }
+  audio { width: 100%; margin-top: 10px; }
+  .dl-link {
+    display: none;
+    text-decoration: none;
+    background: var(--ok);
+    color: #FFFFFF;
+    padding: 9px 13px;
+    border-radius: 11px;
+    font-size: 0.88rem;
+    font-weight: 700;
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <h1>Estudio de Micrófono</h1>
+    <a class="nav-link" href="parlante.html">← Parlante</a>
+  </header>
+
+  <!-- Teleprompter Integrado -->
+  <div class="card">
+    <label for="scriptInput">Guion del teleprompter</label>
+    <textarea id="scriptInput" class="script-input" placeholder="Escribí o pegá acá tu guion para leer mientras grabás...">Hola, bienvenidos a esta prueba de sonido. Hoy probamos claridad de voz, distancia ideal del micrófono inalámbrico y compresión en vivo.</textarea>
+
+    <div class="row" style="margin-top:10px;">
+      <button id="btnTpScroll" class="primary" type="button" onclick="toggleAutoScroll()">Iniciar scroll</button>
+      <button id="btnMirror" type="button" onclick="toggleMirror()">Espejo: OFF</button>
+      <button id="btnWake" type="button" onclick="toggleWake()">Pantalla activa: OFF</button>
+    </div>
+
+    <div class="row" style="margin-top:10px; gap:14px;">
+      <div style="flex:1; min-width:140px;">
+        <div class="row-between"><span>Velocidad</span><span id="speedLbl">1.0x</span></div>
+        <input id="speedRange" type="range" min="0.5" max="5" step="0.5" value="1" oninput="updateSpeed(this.value)">
+      </div>
+      <div style="flex:1; min-width:140px;">
+        <div class="row-between"><span>Tamaño texto</span><span id="fontLbl">24px</span></div>
+        <input id="fontRange" type="range" min="18" max="44" step="2" value="24" oninput="updateFont(this.value)">
+      </div>
+    </div>
+
+    <div id="tpBox" class="tp-box" aria-live="polite">
+      <div id="tpText" class="tp-text"></div>
+    </div>
+  </div>
+
+  <!-- Entrada, Cadena Web Audio y Vúmetro -->
+  <div class="card">
+    <label for="micSelect">Micrófono de entrada (prioriza USB / externo si está conectado)</label>
+    <select id="micSelect"></select>
+
+    <div class="row" style="margin-bottom:10px;">
+      <button id="btnProc-natural" class="on" type="button" onclick="setProcMode('natural')">Voz Natural</button>
+      <button id="btnProc-studio" type="button" onclick="setProcMode('studio')">Voz Estudio (Realce + Compresión)</button>
+    </div>
+
+    <div style="margin-bottom:10px;">
+      <div class="row-between"><span>Ganancia de entrada</span><span id="gainLbl">100%</span></div>
+      <input id="gainRange" type="range" min="20" max="250" value="100" oninput="updateGain(this.value)">
+    </div>
+
+    <div class="meter-wrap"><div id="meterBar" class="meter-bar"></div></div>
+    <div style="display:flex; justify-content:space-between; font-size:0.8rem; color:var(--muted);">
+      <span id="levelPct">Nivel: 0%</span>
+      <span id="clipLabel">Estado: listo</span>
+    </div>
+
+    <div class="row" style="margin-top:12px;">
+      <button id="btnStart" class="primary" type="button" onclick="toggleMic()">Activar micrófono</button>
+      <button id="btnRecStart" class="rec" type="button" onclick="startStudioRec()" disabled>Grabar</button>
+      <button id="btnRecPause" type="button" onclick="pauseStudioRec()" disabled>Pausar</button>
+      <button id="btnRecStop" type="button" onclick="stopStudioRec()" disabled>Detener</button>
+      <a id="btnDownload" class="dl-link" download="grabacion_estudio.webm">Descargar Audio</a>
+    </div>
+
+    <div id="status" class="st">100% local en tu navegador: ningún audio se sube ni se guarda en servidores.</div>
+    <audio id="playback" controls style="display:none;"></audio>
+  </div>
+
+  <!-- Megáfono en vivo y efectos -->
+  <div class="card">
+    <div class="row-between" style="margin-bottom:8px;">
+      <span>Megáfono en vivo y efectos</span>
+      <button id="btnMegaphone" type="button" onclick="toggleMegaphone()">Megáfono: OFF</button>
+    </div>
+    <div class="row">
+      <button id="fx-none" class="on" type="button" onclick="setFx('none')">Limpio</button>
+      <button id="fx-robot" type="button" onclick="setFx('robot')">Robot</button>
+      <button id="fx-deep" type="button" onclick="setFx('deep')">Grave</button>
+      <button id="fx-bright" type="button" onclick="setFx('bright')">Agudo</button>
+      <button id="fx-echo" type="button" onclick="setFx('echo')">Eco</button>
+    </div>
+    <div class="hint">Si activás el megáfono en vivo, usá auriculares o separá el micrófono del parlante para evitar acoples.</div>
+  </div>
+</div>
+
+<script>
+let stream = null, audioCtx = null, analyser = null, rafId = null;
+let micSource = null, inputGain = null, hp85 = null, presenceEq = null, compressor = null;
+let fxGain = null, echoDelay = null, echoFeedback = null, robotOsc = null, robotModGain = null;
+let recDest = null, mediaRecorder = null, recChunks = [], recState = 'idle';
+let procMode = 'natural', currentFx = 'none', megaphoneOn = false;
+let wakeSentinel = null, wakeEnabled = false;
+let scrollTimer = null, scrollSpeed = 1, mirrorOn = false;
+
+const scriptInput = document.getElementById('scriptInput');
+const tpText = document.getElementById('tpText');
+const tpBox = document.getElementById('tpBox');
+
+function syncScript(){ tpText.textContent = scriptInput.value || 'Escribí tu guion arriba...'; }
+scriptInput.addEventListener('input', syncScript);
+syncScript();
+
+function updateSpeed(v){
+  scrollSpeed = parseFloat(v);
+  document.getElementById('speedLbl').textContent = scrollSpeed.toFixed(1) + 'x';
+}
+function updateFont(v){
+  document.getElementById('fontLbl').textContent = v + 'px';
+  tpBox.style.fontSize = v + 'px';
+}
+function toggleMirror(){
+  mirrorOn = !mirrorOn;
+  tpBox.classList.toggle('mirror', mirrorOn);
+  const b = document.getElementById('btnMirror');
+  b.classList.toggle('on', mirrorOn);
+  b.textContent = 'Espejo: ' + (mirrorOn ? 'ON' : 'OFF');
+}
+function toggleAutoScroll(){
+  const b = document.getElementById('btnTpScroll');
+  if(scrollTimer){
+    clearInterval(scrollTimer);
+    scrollTimer = null;
+    b.textContent = 'Iniciar scroll';
+    return;
+  }
+  b.textContent = 'Pausar scroll';
+  scrollTimer = setInterval(() => {
+    if(tpBox.scrollTop + tpBox.clientHeight >= tpBox.scrollHeight - 2){
+      clearInterval(scrollTimer);
+      scrollTimer = null;
+      b.textContent = 'Iniciar scroll';
+      return;
+    }
+    tpBox.scrollTop += 0.65 * scrollSpeed;
+  }, 25);
+}
+
+async function toggleWake(){
+  const b = document.getElementById('btnWake');
+  if(!wakeEnabled){
+    if(!('wakeLock' in navigator)){ setStatus('Wake Lock no disponible en este navegador.'); return; }
+    try{
+      wakeSentinel = await navigator.wakeLock.request('screen');
+      wakeEnabled = true;
+      b.classList.add('on');
+      b.textContent = 'Pantalla activa: ON';
+      wakeSentinel.addEventListener('release', () => {
+        if(wakeEnabled){ wakeEnabled = false; b.classList.remove('on'); b.textContent = 'Pantalla activa: OFF'; }
+      });
+    } catch(e){ setStatus('No se pudo mantener la pantalla encendida.'); }
+  } else {
+    wakeEnabled = false;
+    b.classList.remove('on');
+    b.textContent = 'Pantalla activa: OFF';
+    if(wakeSentinel){ try{ await wakeSentinel.release(); }catch(e){} wakeSentinel = null; }
+  }
+}
+
+async function refreshMicDevices(){
+  if(!navigator.mediaDevices || !navigator.mediaDevices.enumerateDevices) return;
+  try{
+    const devs = await navigator.mediaDevices.enumerateDevices();
+    const mics = devs.filter(d => d.kind === 'audioinput');
+    const sel = document.getElementById('micSelect');
+    const prev = sel.value;
+    sel.innerHTML = '';
+    if(!mics.length){
+      sel.innerHTML = '<option value="">Micrófono predeterminado del sistema</option>';
+      return;
+    }
+    // Priorizar USB / externo (como receptor inalámbrico K9)
+    mics.sort((a, b) => {
+      const aExt = /usb|external|wireless|k9|mic|headset/i.test(a.label) ? -1 : 0;
+      const bExt = /usb|external|wireless|k9|mic|headset/i.test(b.label) ? -1 : 0;
+      return aExt - bExt;
+    });
+    mics.forEach((m, i) => {
+      const opt = document.createElement('option');
+      opt.value = m.deviceId;
+      opt.textContent = m.label || ('Micrófono ' + (i + 1));
+      sel.appendChild(opt);
+    });
+    if(prev && [...sel.options].some(o => o.value === prev)) sel.value = prev;
+  } catch(e){}
+}
+
+function setStatus(msg){ document.getElementById('status').textContent = msg; }
+
+function updateGain(val){
+  document.getElementById('gainLbl').textContent = val + '%';
+  if(inputGain && audioCtx){
+    inputGain.gain.setTargetAtTime(val / 100, audioCtx.currentTime, 0.03);
+  }
+}
+
+function setProcMode(mode){
+  procMode = mode;
+  document.getElementById('btnProc-natural').classList.toggle('on', mode === 'natural');
+  document.getElementById('btnProc-studio').classList.toggle('on', mode === 'studio');
+  applyChainParams();
+}
+
+function applyChainParams(){
+  if(!audioCtx || !hp85 || !presenceEq || !compressor) return;
+  const now = audioCtx.currentTime;
+  if(procMode === 'studio'){
+    hp85.frequency.setTargetAtTime(85, now, 0.03);
+    presenceEq.type = 'peaking';
+    presenceEq.frequency.setTargetAtTime(3200, now, 0.03);
+    presenceEq.Q.setTargetAtTime(1.4, now, 0.03);
+    presenceEq.gain.setTargetAtTime(4.5, now, 0.03);
+    compressor.threshold.setTargetAtTime(-20, now, 0.03);
+    compressor.ratio.setTargetAtTime(5, now, 0.03);
+  } else {
+    hp85.frequency.setTargetAtTime(85, now, 0.03);
+    presenceEq.gain.setTargetAtTime(0, now, 0.03);
+    compressor.threshold.setTargetAtTime(-10, now, 0.03);
+    compressor.ratio.setTargetAtTime(1.5, now, 0.03);
+  }
+}
+
+async function startMic(){
+  const devId = document.getElementById('micSelect').value;
+  const audioConstraints = devId
+    ? { deviceId: { exact: devId }, echoCancellation: false, noiseSuppression: false, autoGainControl: false }
+    : { echoCancellation: false, noiseSuppression: false, autoGainControl: false };
+
+  stream = await navigator.mediaDevices.getUserMedia({ audio: audioConstraints });
+  await refreshMicDevices();
+
+  audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  micSource = audioCtx.createMediaStreamSource(stream);
+
+  inputGain = audioCtx.createGain();
+  inputGain.gain.value = document.getElementById('gainRange').value / 100;
+
+  hp85 = audioCtx.createBiquadFilter();
+  hp85.type = 'highpass';
+  hp85.frequency.value = 85;
+
+  presenceEq = audioCtx.createBiquadFilter();
+  presenceEq.type = 'peaking';
+  presenceEq.frequency.value = 3200;
+  presenceEq.gain.value = 0;
+
+  compressor = audioCtx.createDynamicsCompressor();
+  compressor.knee.value = 18;
+  compressor.attack.value = 0.008;
+  compressor.release.value = 0.18;
+
+  analyser = audioCtx.createAnalyser();
+  analyser.fftSize = 256;
+
+  recDest = audioCtx.createMediaStreamDestination();
+
+  fxGain = audioCtx.createGain();
+  fxGain.gain.value = 1.25;
+
+  echoDelay = audioCtx.createDelay(1.0);
+  echoDelay.delayTime.value = 0.22;
+  echoFeedback = audioCtx.createGain();
+  echoFeedback.gain.value = 0;
+  echoDelay.connect(echoFeedback);
+  echoFeedback.connect(echoDelay);
+
+  robotOsc = audioCtx.createOscillator();
+  robotOsc.type = 'sawtooth';
+  robotOsc.frequency.value = 65;
+  robotModGain = audioCtx.createGain();
+  robotModGain.gain.value = 0;
+  robotOsc.connect(robotModGain);
+  robotOsc.start();
+
+  micSource.connect(inputGain);
+  inputGain.connect(hp85);
+  hp85.connect(presenceEq);
+  presenceEq.connect(compressor);
+  compressor.connect(analyser);
+  compressor.connect(recDest);
+  compressor.connect(fxGain);
+
+  applyChainParams();
+  setFx(currentFx);
+  if(megaphoneOn) connectMegaphoneOut();
+
+  document.getElementById('btnStart').textContent = 'Detener';
+  document.getElementById('btnRecStart').disabled = false;
+  tickMeter();
+}
+
+async function toggleMic(){
+  if(stream){
+    stopEverything();
+    setStatus('Micrófono detenido.');
+    return;
+  }
+  try{
+    await startMic();
+    setStatus('Micrófono listo. Podés grabar o activar el teleprompter.');
+  } catch(e){
+    setStatus('No se pudo acceder al micrófono. Revisá permisos o conexión HTTPS.');
+  }
+}
+
+function tickMeter(){
+  if(!analyser) return;
+  const arr = new Uint8Array(analyser.frequencyBinCount);
+  analyser.getByteTimeDomainData(arr);
+  let peak = 0;
+  for(let i = 0; i < arr.length; i++){
+    const v = Math.abs(arr[i] - 128) / 128;
+    if(v > peak) peak = v;
+  }
+  const pct = Math.min(100, Math.round(peak * 165));
+  const bar = document.getElementById('meterBar');
+  const clip = document.getElementById('clipLabel');
+  bar.style.width = pct + '%';
+  document.getElementById('levelPct').textContent = 'Nivel: ' + pct + '%';
+  if(pct >= 92){
+    bar.classList.add('peak');
+    clip.textContent = 'Estado: saturación';
+  } else {
+    bar.classList.remove('peak');
+    clip.textContent = pct > 10 ? 'Estado: señal activa' : 'Estado: silencioso';
+  }
+  rafId = requestAnimationFrame(tickMeter);
+}
+
+function pickMimeType(){
+  const types = ['audio/webm;codecs=opus', 'audio/webm', 'audio/ogg;codecs=opus', 'audio/mp4'];
+  for(const t of types){
+    if(typeof MediaRecorder !== 'undefined' && MediaRecorder.isTypeSupported(t)) return t;
+  }
+  return '';
+}
+
+function startStudioRec(){
+  if(!recDest) return;
+  if(audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
+  recChunks = [];
+  const mimeType = pickMimeType();
+  mediaRecorder = mimeType ? new MediaRecorder(recDest.stream, { mimeType }) : new MediaRecorder(recDest.stream);
+  mediaRecorder.ondataavailable = e => { if(e.data && e.data.size > 0) recChunks.push(e.data); };
+  mediaRecorder.onstop = () => {
+    const type = mediaRecorder.mimeType || 'audio/webm';
+    const ext = type.includes('ogg') ? 'ogg' : type.includes('mp4') ? 'm4a' : 'webm';
+    const blob = new Blob(recChunks, { type });
+    const url = URL.createObjectURL(blob);
+    const audioEl = document.getElementById('playback');
+    const dl = document.getElementById('btnDownload');
+    audioEl.src = url;
+    audioEl.style.display = 'block';
+    dl.href = url;
+    dl.download = 'grabacion_' + procMode + '.' + ext;
+    dl.style.display = 'inline-flex';
+    setStatus('Grabación finalizada. Escuchala o descargala.');
+  };
+  mediaRecorder.start(250);
+  recState = 'recording';
+  document.getElementById('btnRecStart').disabled = true;
+  document.getElementById('btnRecPause').disabled = false;
+  document.getElementById('btnRecPause').textContent = 'Pausar';
+  document.getElementById('btnRecStop').disabled = false;
+  setStatus('Grabando (' + (procMode === 'studio' ? 'Voz Estudio' : 'Voz Natural') + ')...');
+}
+
+function pauseStudioRec(){
+  if(!mediaRecorder) return;
+  if(recState === 'recording'){
+    mediaRecorder.pause();
+    recState = 'paused';
+    document.getElementById('btnRecPause').textContent = 'Reanudar';
+    setStatus('Grabación en pausa.');
+  } else if(recState === 'paused'){
+    mediaRecorder.resume();
+    recState = 'recording';
+    document.getElementById('btnRecPause').textContent = 'Pausar';
+    setStatus('Grabación reanudada.');
+  }
+}
+
+function stopStudioRec(){
+  if(mediaRecorder && recState !== 'idle'){
+    try{ mediaRecorder.stop(); }catch(e){}
+  }
+  recState = 'idle';
+  document.getElementById('btnRecStart').disabled = !stream;
+  document.getElementById('btnRecPause').disabled = true;
+  document.getElementById('btnRecPause').textContent = 'Pausar';
+  document.getElementById('btnRecStop').disabled = true;
+}
+
+function connectMegaphoneOut(){
+  if(!fxGain || !audioCtx) return;
+  try{ fxGain.disconnect(); }catch(e){}
+  fxGain.connect(audioCtx.destination);
+  fxGain.connect(echoDelay);
+  echoDelay.connect(audioCtx.destination);
+}
+
+function disconnectMegaphoneOut(){
+  if(!fxGain) return;
+  try{ fxGain.disconnect(); }catch(e){}
+  if(echoDelay){ try{ echoDelay.disconnect(); }catch(e){} }
+}
+
+async function toggleMegaphone(){
+  const b = document.getElementById('btnMegaphone');
+  if(megaphoneOn){
+    disconnectMegaphoneOut();
+    megaphoneOn = false;
+    b.classList.remove('on');
+    b.textContent = 'Megáfono: OFF';
+    setStatus('Megáfono apagado.');
+    return;
+  }
+  if(!stream){
+    try{ await startMic(); }catch(e){ setStatus('Necesitás activar el micrófono primero.'); return; }
+  }
+  if(audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
+  connectMegaphoneOut();
+  megaphoneOn = true;
+  b.classList.add('on');
+  b.textContent = 'Megáfono: ON';
+  setStatus('Megáfono en vivo activo.');
+}
+
+function setFx(fx){
+  currentFx = fx;
+  document.querySelectorAll('[id^=fx-]').forEach(b => b.classList.remove('on'));
+  const el = document.getElementById('fx-' + fx);
+  if(el) el.classList.add('on');
+  if(!audioCtx || !echoFeedback || !robotModGain) return;
+  const now = audioCtx.currentTime;
+  echoFeedback.gain.setTargetAtTime(0, now, 0.03);
+  robotModGain.gain.setTargetAtTime(0, now, 0.03);
+  if(fx === 'robot'){
+    robotModGain.gain.setTargetAtTime(0.65, now, 0.03);
+    robotModGain.connect(fxGain.gain);
+  } else if(fx === 'deep'){
+    hp85.frequency.setTargetAtTime(95, now, 0.03);
+  } else if(fx === 'bright'){
+    presenceEq.frequency.setTargetAtTime(4200, now, 0.03);
+    presenceEq.gain.setTargetAtTime(5, now, 0.03);
+  } else if(fx === 'echo'){
+    echoFeedback.gain.setTargetAtTime(0.35, now, 0.03);
+  }
+}
+
+function stopEverything(){
+  if(recState !== 'idle') stopStudioRec();
+  disconnectMegaphoneOut();
+  megaphoneOn = false;
+  document.getElementById('btnMegaphone').classList.remove('on');
+  document.getElementById('btnMegaphone').textContent = 'Megáfono: OFF';
+  if(rafId){ cancelAnimationFrame(rafId); rafId = null; }
+  document.getElementById('btnStart').textContent = 'Activar micrófono';
+  document.getElementById('btnRecStart').disabled = true;
+  if(stream){ stream.getTracks().forEach(t => t.stop()); stream = null; }
+  if(robotOsc){ try{ robotOsc.stop(); }catch(e){} robotOsc = null; }
+  if(audioCtx){ audioCtx.close().catch(() => {}); audioCtx = null; }
+  analyser = null; recDest = null;
+  document.getElementById('meterBar').style.width = '0%';
+  document.getElementById('levelPct').textContent = 'Nivel: 0%';
+  document.getElementById('clipLabel').textContent = 'Estado: listo';
+}
+
+refreshMicDevices();
+</script>
+</body>
+</html>

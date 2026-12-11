@@ -1,0 +1,571 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+<meta name="theme-color" content="#111116">
+<title>Firma PDF Táctil · Me Mata Limón!</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script src="https://unpkg.com/pdf-lib@1.17.1/dist/pdf-lib.min.js"></script>
+<style>
+  :root {
+    --bg: #111116;
+    --panel: #1B1B24;
+    --panel-2: #242430;
+    --border: #323244;
+    --text: #F4F4F8;
+    --muted: #9E9EB5;
+    --acc: #7C5CFF;
+    --ok: #28A76B;
+    --err: #E05263;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    padding: 14px;
+  }
+  .app { max-width: 720px; margin: 0 auto; display: flex; flex-direction: column; gap: 12px; }
+  .card {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 14px;
+  }
+  h1 { margin: 0 0 4px; font-size: 1.2rem; }
+  .sub { margin: 0; font-size: 0.82rem; color: var(--muted); }
+  .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  button, .file-btn {
+    border: 1px solid var(--border);
+    background: var(--panel-2);
+    color: var(--text);
+    padding: 9px 13px;
+    border-radius: 10px;
+    font-size: 0.88rem;
+    font-weight: 700;
+    cursor: pointer;
+    text-decoration: none;
+  }
+  button.primary, .file-btn { background: var(--acc); border-color: var(--acc); color: #FFF; }
+  button.ok { background: var(--ok); border-color: var(--ok); color: #FFF; }
+  button.danger { background: rgba(224, 82, 99, 0.16); border-color: var(--err); color: #FF9BA7; }
+  button:disabled { opacity: 0.45; cursor: not-allowed; }
+  input[type="file"] { display: none; }
+  input[type="text"] {
+    flex: 1;
+    min-width: 170px;
+    padding: 9px 11px;
+    border-radius: 10px;
+    border: 1px solid var(--border);
+    background: var(--bg);
+    color: var(--text);
+    font-size: 0.9rem;
+  }
+  .error-box {
+    display: none;
+    background: rgba(224, 82, 99, 0.14);
+    border: 1px solid var(--err);
+    color: #FF9BA7;
+    padding: 10px 12px;
+    border-radius: 10px;
+    font-size: 0.86rem;
+    font-weight: 600;
+  }
+
+  /* Lienzo de firma táctil */
+  .sig-canvas {
+    width: 100%;
+    height: 170px;
+    background: #FFFFFF;
+    border-radius: 12px;
+    touch-action: none;
+    display: block;
+  }
+  .swatch {
+    width: 24px;
+    height: 24px;
+    border-radius: 999px;
+    border: 2px solid transparent;
+    padding: 0;
+  }
+  .swatch.active { border-color: #FFF; box-shadow: 0 0 0 2px var(--acc); }
+
+  /* Área interactiva sobre el PDF */
+  .stage-wrap {
+    position: relative;
+    display: inline-block;
+    width: 100%;
+    min-height: 120px;
+    border-radius: 10px;
+    overflow: hidden;
+    background: #14141B;
+  }
+  #pdfCanvas {
+    width: 100%;
+    height: auto;
+    display: block;
+  }
+  .overlay-box {
+    position: absolute;
+    left: 20px;
+    top: 20px;
+    width: 170px;
+    height: 75px;
+    border: 2px dashed var(--acc);
+    background: rgba(124, 92, 255, 0.08);
+    touch-action: none;
+    user-select: none;
+    display: none;
+  }
+  .overlay-box.active { display: block; }
+  .overlay-box img {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    pointer-events: none;
+  }
+  .text-overlay {
+    width: auto;
+    min-width: 110px;
+    height: auto;
+    padding: 4px 8px;
+    color: #111116;
+    font-weight: 700;
+    font-size: 16px;
+    background: rgba(255, 255, 255, 0.85);
+    white-space: nowrap;
+  }
+  .resize-handle {
+    position: absolute;
+    right: -6px;
+    bottom: -6px;
+    width: 18px;
+    height: 18px;
+    border-radius: 4px;
+    background: var(--acc);
+    border: 2px solid #FFF;
+    touch-action: none;
+    cursor: nwse-resize;
+  }
+
+  @media print {
+    body { background: #FFF; padding: 0; }
+    .card:not(.print-area), .top-controls, .no-print { display: none !important; }
+    .overlay-box { border: none !important; background: transparent !important; }
+    .resize-handle { display: none !important; }
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="card top-controls">
+    <h1>Firma de PDF con Lápiz Táctil</h1>
+    <p class="sub">Libre y sin registro · Todo ocurre en tu navegador sin subir archivos.</p>
+    <div class="row" style="margin-top:10px;">
+      <label class="file-btn" for="pdfInput">1. Abrir PDF</label>
+      <input id="pdfInput" type="file" accept="application/pdf">
+      <button id="btnClearPdf" class="danger" type="button" onclick="clearLoadedPdf()" disabled>Quitar PDF</button>
+      <button id="btnPrev" type="button" onclick="changePage(-1)" disabled>← Anterior</button>
+      <span id="pageInfo" style="font-size:0.88rem; font-weight:700;">Página 0 de 0</span>
+      <button id="btnNext" type="button" onclick="changePage(1)" disabled>Siguiente →</button>
+    </div>
+    <div id="errBox" class="error-box" style="margin-top:10px;"></div>
+  </div>
+
+  <!-- Paso 2: Dibujar firma -->
+  <div class="card no-print">
+    <div style="font-weight:700; margin-bottom:8px;">2. Firmá con tu lápiz o dedo</div>
+    <canvas id="sigCanvas" class="sig-canvas"></canvas>
+    <div class="row" style="margin-top:10px;">
+      <button class="swatch active" style="background:#111116;" onclick="setInk('#111116', this)" title="Negro"></button>
+      <button class="swatch" style="background:#1A4FD6;" onclick="setInk('#1A4FD6', this)" title="Azul bolígrafo"></button>
+      <button class="swatch" style="background:#C92A3E;" onclick="setInk('#C92A3E', this)" title="Rojo"></button>
+      <button id="btnWidth" type="button" onclick="toggleWidth()">Trazo: Fino</button>
+      <button type="button" onclick="clearSigCanvas()">Limpiar trazo</button>
+      <button class="primary" type="button" onclick="applySignatureToPage()">Listo (poner en PDF)</button>
+      <button id="btnRemoveSig" class="danger" type="button" onclick="removeSignatureFromPage()" disabled>Quitar firma del PDF</button>
+    </div>
+  </div>
+
+  <!-- Paso 3: Posicionar en el PDF + Texto extra -->
+  <div class="card print-area">
+    <div class="row no-print" style="margin-bottom:10px;">
+      <input id="extraTextInput" type="text" placeholder="Texto extra (ej: Aclaración, DNI o Fecha)">
+      <button type="button" onclick="addExtraTextBox()">Agregar texto</button>
+      <button type="button" onclick="clearExtraTextBoxes()">Quitar textos</button>
+    </div>
+    <div class="sub no-print" style="margin-bottom:8px;">Arrastrá la firma o el texto sobre la hoja y usá la esquina inferior derecha para cambiar el tamaño.</div>
+
+    <div id="stageWrap" class="stage-wrap">
+      <canvas id="pdfCanvas"></canvas>
+      <div id="sigBox" class="overlay-box" aria-label="Firma movible">
+        <img id="sigImg" alt="Firma">
+        <div id="sigResize" class="resize-handle"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Paso 4: Exportar / Imprimir / Compartir -->
+  <div class="card no-print">
+    <div class="row">
+      <button id="btnSavePdf" class="ok" type="button" onclick="exportSignedPdf()" disabled>Guardar PDF Firmado</button>
+      <button type="button" onclick="window.print()">Imprimir</button>
+      <button id="btnShare" type="button" onclick="shareSignedPdf()" disabled>Compartir</button>
+    </div>
+  </div>
+</div>
+
+<script>
+if (window.pdfjsLib) {
+  pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+}
+
+let pdfBytes = null, pdfjsDoc = null, currentPage = 1, totalPages = 0;
+let inkColor = '#111116', lineWidth = 2.2, drawing = false, lastPt = null, prevMidPt = null;
+let signatureDataUrl = '';
+let lastExportedBlob = null;
+
+const errBox = document.getElementById('errBox');
+function showError(msg){ errBox.textContent = msg; errBox.style.display = 'block'; }
+function clearError(){ errBox.textContent = ''; errBox.style.display = 'none'; }
+
+/* --- Paso 1: Cargar, cambiar o quitar PDF --- */
+document.getElementById('pdfInput').addEventListener('change', async (e) => {
+  clearError();
+  const file = e.target.files && e.target.files[0];
+  if(!file) return;
+  try{
+    pdfBytes = await file.arrayBuffer();
+    const loadingTask = pdfjsLib.getDocument({ data: pdfBytes.slice(0) });
+    pdfjsDoc = await loadingTask.promise;
+    totalPages = pdfjsDoc.numPages;
+    currentPage = 1;
+    updatePageButtons();
+    await renderPdfPage(currentPage);
+    document.getElementById('btnSavePdf').disabled = false;
+    document.getElementById('btnClearPdf').disabled = false;
+  } catch(err){
+    if(err && (err.name === 'PasswordException' || /password/i.test(err.message || ''))){
+      showError('Este PDF está protegido con contraseña. Desbloquealo o exportalo sin clave antes de firmarlo.');
+    } else {
+      showError('No se pudo abrir el PDF. Verificá que el archivo no esté dañado.');
+    }
+  }
+});
+
+function clearLoadedPdf(){
+  clearError();
+  pdfBytes = null;
+  pdfjsDoc = null;
+  currentPage = 1;
+  totalPages = 0;
+  lastExportedBlob = null;
+  document.getElementById('pdfInput').value = '';
+  const canvas = document.getElementById('pdfCanvas');
+  const ctx = canvas.getContext('2d');
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  canvas.width = 0;
+  canvas.height = 0;
+  document.getElementById('pageInfo').textContent = 'Página 0 de 0';
+  document.getElementById('btnPrev').disabled = true;
+  document.getElementById('btnNext').disabled = true;
+  document.getElementById('btnSavePdf').disabled = true;
+  document.getElementById('btnClearPdf').disabled = true;
+  document.getElementById('btnShare').disabled = true;
+  clearExtraTextBoxes();
+}
+
+async function renderPdfPage(num){
+  if(!pdfjsDoc) return;
+  const page = await pdfjsDoc.getPage(num);
+  const scale = 1.5;
+  const vp = page.getViewport({ scale });
+  const canvas = document.getElementById('pdfCanvas');
+  canvas.width = vp.width;
+  canvas.height = vp.height;
+  const ctx = canvas.getContext('2d');
+  await page.render({ canvasContext: ctx, viewport: vp }).promise;
+  document.getElementById('pageInfo').textContent = `Página ${num} de ${totalPages}`;
+}
+
+function changePage(delta){
+  const next = currentPage + delta;
+  if(next < 1 || next > totalPages) return;
+  currentPage = next;
+  updatePageButtons();
+  renderPdfPage(currentPage);
+}
+
+function updatePageButtons(){
+  document.getElementById('btnPrev').disabled = currentPage <= 1;
+  document.getElementById('btnNext').disabled = currentPage >= totalPages;
+}
+
+/* --- Paso 2: Canvas táctil con Pointer Events (trazo continuo) --- */
+const sigCanvas = document.getElementById('sigCanvas');
+const sigCtx = sigCanvas.getContext('2d');
+
+function resizeSigCanvas(){
+  const rect = sigCanvas.getBoundingClientRect();
+  const temp = sigCanvas.toDataURL();
+  sigCanvas.width = Math.max(1, Math.round(rect.width));
+  sigCanvas.height = Math.max(1, Math.round(rect.height));
+  sigCtx.lineCap = 'round';
+  sigCtx.lineJoin = 'round';
+  if(temp && temp.length > 50 && !isCanvasBlank()){
+    const img = new Image();
+    img.onload = () => sigCtx.drawImage(img, 0, 0, sigCanvas.width, sigCanvas.height);
+    img.src = temp;
+  }
+}
+
+function isCanvasBlank(){
+  const px = sigCtx.getImageData(0, 0, sigCanvas.width, sigCanvas.height).data;
+  for(let i = 3; i < px.length; i += 4){ if(px[i] > 0) return false; }
+  return true;
+}
+
+function getCanvasPointFromEvent(e){
+  const r = sigCanvas.getBoundingClientRect();
+  return { x: e.clientX - r.left, y: e.clientY - r.top };
+}
+
+function drawSegmentTo(pt){
+  if(!lastPt) return;
+  const midX = (lastPt.x + pt.x) / 2;
+  const midY = (lastPt.y + pt.y) / 2;
+
+  sigCtx.strokeStyle = inkColor;
+  sigCtx.lineWidth = lineWidth;
+  sigCtx.lineCap = 'round';
+  sigCtx.lineJoin = 'round';
+
+  sigCtx.beginPath();
+  if(prevMidPt){
+    sigCtx.moveTo(prevMidPt.x, prevMidPt.y);
+  } else {
+    sigCtx.moveTo(lastPt.x, lastPt.y);
+  }
+  sigCtx.quadraticCurveTo(lastPt.x, lastPt.y, midX, midY);
+  sigCtx.stroke();
+
+  prevMidPt = { x: midX, y: midY };
+  lastPt = pt;
+}
+
+sigCanvas.addEventListener('pointerdown', (e) => {
+  e.preventDefault();
+  sigCanvas.setPointerCapture(e.pointerId);
+  drawing = true;
+  lastPt = getCanvasPointFromEvent(e);
+  prevMidPt = null;
+
+  sigCtx.fillStyle = inkColor;
+  sigCtx.beginPath();
+  sigCtx.arc(lastPt.x, lastPt.y, lineWidth / 2, 0, Math.PI * 2);
+  sigCtx.fill();
+});
+
+sigCanvas.addEventListener('pointermove', (e) => {
+  if(!drawing || !lastPt) return;
+  e.preventDefault();
+  const events = typeof e.getCoalescedEvents === 'function' ? e.getCoalescedEvents() : [e];
+  for(const ev of events){
+    drawSegmentTo(getCanvasPointFromEvent(ev));
+  }
+});
+
+function finishStroke(e){
+  if(!drawing) return;
+  if(e && lastPt){
+    const endPt = getCanvasPointFromEvent(e);
+    sigCtx.strokeStyle = inkColor;
+    sigCtx.lineWidth = lineWidth;
+    sigCtx.lineCap = 'round';
+    sigCtx.lineJoin = 'round';
+    sigCtx.beginPath();
+    sigCtx.moveTo(prevMidPt ? prevMidPt.x : lastPt.x, prevMidPt ? prevMidPt.y : lastPt.y);
+    sigCtx.lineTo(endPt.x, endPt.y);
+    sigCtx.stroke();
+  }
+  drawing = false;
+  lastPt = null;
+  prevMidPt = null;
+}
+
+sigCanvas.addEventListener('pointerup', finishStroke);
+sigCanvas.addEventListener('pointercancel', finishStroke);
+
+function setInk(color, btn){
+  inkColor = color;
+  document.querySelectorAll('.swatch').forEach(s => s.classList.remove('active'));
+  if(btn) btn.classList.add('active');
+}
+
+function toggleWidth(){
+  lineWidth = lineWidth < 3 ? 4.2 : 2.2;
+  document.getElementById('btnWidth').textContent = 'Trazo: ' + (lineWidth < 3 ? 'Fino' : 'Medio');
+}
+
+function clearSigCanvas(){
+  sigCtx.clearRect(0, 0, sigCanvas.width, sigCanvas.height);
+}
+
+function applySignatureToPage(){
+  if(isCanvasBlank()){ showError('Dibujá tu firma antes de pulsar Listo.'); return; }
+  clearError();
+  signatureDataUrl = sigCanvas.toDataURL('image/png');
+  const sigImg = document.getElementById('sigImg');
+  const sigBox = document.getElementById('sigBox');
+  sigImg.src = signatureDataUrl;
+  sigBox.style.left = '20px';
+  sigBox.style.top = '20px';
+  sigBox.style.width = '170px';
+  sigBox.style.height = '75px';
+  sigBox.classList.add('active');
+  document.getElementById('btnRemoveSig').disabled = false;
+}
+
+function removeSignatureFromPage(){
+  signatureDataUrl = '';
+  const sigImg = document.getElementById('sigImg');
+  const sigBox = document.getElementById('sigBox');
+  sigImg.removeAttribute('src');
+  sigBox.classList.remove('active');
+  document.getElementById('btnRemoveSig').disabled = true;
+}
+
+/* --- Paso 3: Arrastrar y redimensionar recuadros --- */
+function makeInteractiveBox(box, handle){
+  let mode = null, startX = 0, startY = 0, origLeft = 0, origTop = 0, origW = 0, origH = 0;
+
+  box.addEventListener('pointerdown', (e) => {
+    if(e.target === handle) return;
+    e.preventDefault();
+    box.setPointerCapture(e.pointerId);
+    mode = 'drag';
+    startX = e.clientX; startY = e.clientY;
+    origLeft = box.offsetLeft; origTop = box.offsetTop;
+  });
+
+  if(handle){
+    handle.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      handle.setPointerCapture(e.pointerId);
+      mode = 'resize';
+      startX = e.clientX; startY = e.clientY;
+      origW = box.offsetWidth; origH = box.offsetHeight;
+    });
+  }
+
+  const onMove = (e) => {
+    if(!mode) return;
+    const dx = e.clientX - startX, dy = e.clientY - startY;
+    if(mode === 'drag'){
+      box.style.left = Math.max(0, origLeft + dx) + 'px';
+      box.style.top = Math.max(0, origTop + dy) + 'px';
+    } else if(mode === 'resize'){
+      box.style.width = Math.max(50, origW + dx) + 'px';
+      box.style.height = Math.max(30, origH + dy) + 'px';
+    }
+  };
+
+  const onUp = () => { mode = null; };
+  box.addEventListener('pointermove', onMove);
+  box.addEventListener('pointerup', onUp);
+  if(handle){ handle.addEventListener('pointermove', onMove); handle.addEventListener('pointerup', onUp); }
+}
+
+makeInteractiveBox(document.getElementById('sigBox'), document.getElementById('sigResize'));
+
+function addExtraTextBox(){
+  const val = document.getElementById('extraTextInput').value.trim();
+  if(!val) return;
+  const stage = document.getElementById('stageWrap');
+  const box = document.createElement('div');
+  box.className = 'overlay-box text-overlay active';
+  box.dataset.extraText = val;
+  box.style.left = '24px';
+  box.style.top = '110px';
+  box.textContent = val;
+  const h = document.createElement('div');
+  h.className = 'resize-handle';
+  box.appendChild(h);
+  stage.appendChild(box);
+  makeInteractiveBox(box, h);
+  document.getElementById('extraTextInput').value = '';
+}
+
+function clearExtraTextBoxes(){
+  document.querySelectorAll('.text-overlay').forEach(el => el.remove());
+}
+
+/* --- Paso 4: Incrustar en PDF con pdf-lib, descargar y compartir --- */
+async function exportSignedPdf(){
+  if(!pdfBytes || !window.PDFLib) return;
+  clearError();
+  try{
+    const { PDFDocument, rgb, StandardFonts } = PDFLib;
+    const pdfDoc = await PDFDocument.load(pdfBytes);
+    const pages = pdfDoc.getPages();
+    const page = pages[currentPage - 1];
+    const { width: pdfW, height: pdfH } = page.getSize();
+
+    const stage = document.getElementById('stageWrap');
+    const stageW = stage.clientWidth || 1;
+    const stageH = stage.clientHeight || 1;
+
+    const sigBox = document.getElementById('sigBox');
+    if(signatureDataUrl && sigBox.classList.contains('active')){
+      const pngImg = await pdfDoc.embedPng(signatureDataUrl);
+      const x = (sigBox.offsetLeft / stageW) * pdfW;
+      const w = (sigBox.offsetWidth / stageW) * pdfW;
+      const h = (sigBox.offsetHeight / stageH) * pdfH;
+      const y = pdfH - ((sigBox.offsetTop / stageH) * pdfH) - h;
+      page.drawImage(pngImg, { x, y, width: w, height: h });
+    }
+
+    const font = await pdfDoc.embedFont(StandardFonts.HelveticaBold);
+    document.querySelectorAll('.text-overlay').forEach(el => {
+      const txt = el.dataset.extraText || el.textContent.trim();
+      if(!txt) return;
+      const x = (el.offsetLeft / stageW) * pdfW;
+      const h = (el.offsetHeight / stageH) * pdfH;
+      const y = pdfH - ((el.offsetTop / stageH) * pdfH) - h + 4;
+      const size = Math.max(10, Math.min(24, (el.offsetHeight / stageH) * pdfH * 0.65));
+      page.drawText(txt, { x, y, size, font, color: rgb(0.08, 0.08, 0.12) });
+    });
+
+    const outBytes = await pdfDoc.save();
+    lastExportedBlob = new Blob([outBytes], { type: 'application/pdf' });
+    const url = URL.createObjectURL(lastExportedBlob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'documento_firmado.pdf';
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 4000);
+
+    if(navigator.canShare && navigator.canShare({ files: [new File([lastExportedBlob], 'documento_firmado.pdf', { type: 'application/pdf' })] })){
+      document.getElementById('btnShare').disabled = false;
+    }
+  } catch(err){
+    showError('No se pudo generar el PDF firmado.');
+  }
+}
+
+async function shareSignedPdf(){
+  if(!lastExportedBlob || !navigator.share) return;
+  const file = new File([lastExportedBlob], 'documento_firmado.pdf', { type: 'application/pdf' });
+  try{
+    await navigator.share({ files: [file], title: 'Documento firmado' });
+  } catch(e){}
+}
+
+window.addEventListener('resize', resizeSigCanvas);
+resizeSigCanvas();
+</script>
+</body>
+</html>
