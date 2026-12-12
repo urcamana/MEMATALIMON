@@ -60,6 +60,8 @@
   input[type="text"] { flex: 1; min-width: 170px; }
   button { background: var(--surface); font-weight: 700; cursor: pointer; }
   button.primary { background: var(--acc); border-color: var(--acc); color: #FFFFFF; }
+  button.sm { padding: 6px 10px; font-size: 0.78rem; border-radius: 9px; }
+  button.danger-txt { color: var(--bad); border-color: rgba(217, 72, 95, 0.35); background: rgba(217, 72, 95, 0.06); }
   .badge {
     display: inline-block;
     padding: 5px 10px;
@@ -83,6 +85,12 @@
     font-size: 0.82rem;
     color: var(--text);
   }
+  .hist-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+  }
   .hist-item {
     display: flex;
     justify-content: space-between;
@@ -94,6 +102,13 @@
     padding: 10px 12px;
     margin-top: 8px;
     font-size: 0.86rem;
+  }
+  .hist-right {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    justify-content: flex-end;
   }
   .mono { font-family: monospace; color: var(--text); font-weight: 700; }
   .footer-actions {
@@ -135,7 +150,10 @@
   </div>
 
   <div class="card">
-    <div style="font-weight:800;">Historial comparativo local</div>
+    <div class="hist-head">
+      <div style="font-weight:800;">Historial comparativo local</div>
+      <button id="btnClearHist" class="sm danger-txt" type="button" onclick="clearHistory()">Borrar historial</button>
+    </div>
     <div class="muted" style="margin-top:2px;">Escala de carga: &lt;10 W Lenta · 10–14 W Estándar · 15–19 W Rápida · ≥20 W Turbo.</div>
     <div id="histBox" class="muted" style="margin-top:6px;">Todavía no hay pruebas guardadas.</div>
   </div>
@@ -157,6 +175,7 @@
 </div>
 
 <script>
+const HIST_KEY = 'mml_carga_hist';
 let bat = null;
 let sessionStartMs = Date.now();
 let startPct = null;
@@ -320,6 +339,21 @@ async function initBat(){
   }
 }
 
+function getHistoryList(){
+  try{
+    const parsed = JSON.parse(localStorage.getItem(HIST_KEY) || '[]');
+    return Array.isArray(parsed) ? parsed : [];
+  } catch(e){
+    return [];
+  }
+}
+
+function setHistoryList(list){
+  try{
+    localStorage.setItem(HIST_KEY, JSON.stringify(list.slice(0, 12)));
+  } catch(e){}
+}
+
 function saveSample(){
   const name = document.getElementById('cableName').value.trim() || 'Prueba de cable';
   const hasChargeMeas = Boolean(bat && bat.charging && chargeRatePerMin && estWatts > 0);
@@ -330,19 +364,64 @@ function saveSample(){
     ? classifyByWatts(estWatts, true).text
     : (drainRatePerMin ? 'Descarga' : 'Sin medición');
   const hora = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-  const list = JSON.parse(localStorage.getItem('mml_carga_hist') || '[]');
-  list.unshift({ name, watts: hasChargeMeas ? estWatts : 0, rate, cls, hora });
-  localStorage.setItem('mml_carga_hist', JSON.stringify(list.slice(0, 8)));
+  const id = Date.now() + '_' + Math.random().toString(36).slice(2, 7);
+
+  const list = getHistoryList();
+  list.unshift({ id, name, watts: hasChargeMeas ? estWatts : 0, rate, cls, hora });
+  setHistoryList(list);
   renderHist();
 }
 
+function deleteSample(id){
+  const filtered = getHistoryList().filter((item, idx) => {
+    const itemId = item.id || String(idx);
+    return itemId !== id;
+  });
+  setHistoryList(filtered);
+  renderHist();
+}
+
+function clearHistory(){
+  localStorage.removeItem(HIST_KEY);
+  renderHist();
+}
+
+function escapeHtml(str){
+  return String(str)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
 function renderHist(){
-  const list = JSON.parse(localStorage.getItem('mml_carga_hist') || '[]');
+  const list = getHistoryList();
   const box = document.getElementById('histBox');
-  if(!list.length){ box.textContent = 'Todavía no hay pruebas guardadas.'; return; }
-  box.innerHTML = list.map(i =>
-    `<div class="hist-item"><span><strong>${i.name}</strong> <span class="muted">(${i.hora})</span></span><span class="mono">${i.watts || 0} W · ${i.rate} · ${i.cls}</span></div>`
-  ).join('');
+  const btnClear = document.getElementById('btnClearHist');
+  btnClear.disabled = list.length === 0;
+
+  if(!list.length){
+    box.textContent = 'Todavía no hay pruebas guardadas.';
+    return;
+  }
+
+  box.innerHTML = list.map((item, idx) => {
+    const id = escapeHtml(item.id || String(idx));
+    const safeName = escapeHtml(item.name || 'Prueba');
+    const safeHora = escapeHtml(item.hora || '');
+    const safeRate = escapeHtml(item.rate || '0.00 %/min');
+    const safeCls = escapeHtml(item.cls || 'Sin medición');
+    const watts = Number(item.watts) || 0;
+
+    return `<div class="hist-item">
+      <span><strong>${safeName}</strong> <span class="muted">(${safeHora})</span></span>
+      <div class="hist-right">
+        <span class="mono">${watts} W · ${safeRate} · ${safeCls}</span>
+        <button class="sm danger-txt" type="button" onclick="deleteSample('${id}')">Borrar</button>
+      </div>
+    </div>`;
+  }).join('');
 }
 
 function renderDeviceInfo(){
