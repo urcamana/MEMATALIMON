@@ -1,0 +1,355 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#9B6BBE">
+<title>Audífono Direccional · Me Mata Limón!</title>
+<style>
+  :root {
+    --bg: #F3EDF8;
+    --surface: #FFFFFF;
+    --surface-2: #F7F2FC;
+    --border: #D8C4EC;
+    --text: #2D1B3D;
+    --muted: #7A6A8C;
+    --acc: #9B6BBE;
+    --ok: #2E9E6B;
+    --warn: #D9485F;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    padding: 16px;
+  }
+  .wrap { max-width: 580px; margin: 0 auto; }
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 16px;
+    box-shadow: 0 4px 16px rgba(155, 107, 190, 0.08);
+  }
+  h1 { margin: 0 0 6px; font-size: 1.2rem; }
+  .muted { color: var(--muted); font-size: 0.84rem; line-height: 1.45; }
+  .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  button {
+    font-family: inherit;
+    border-radius: 11px;
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--text);
+    padding: 10px 14px;
+    font-size: 0.9rem;
+    font-weight: 700;
+    cursor: pointer;
+  }
+  button.primary, button.on {
+    background: var(--acc);
+    border-color: var(--acc);
+    color: #FFFFFF;
+  }
+  button:disabled { opacity: 0.45; cursor: not-allowed; }
+  input[type="range"] { width: 100%; accent-color: var(--acc); cursor: pointer; }
+  .meter {
+    height: 18px;
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    overflow: hidden;
+    margin: 10px 0 8px;
+  }
+  .fill {
+    height: 100%;
+    width: 0%;
+    background: var(--ok);
+    transition: width 0.06s linear, background-color 0.15s ease;
+  }
+  .fill.clip { background: var(--warn); }
+  .fx-box {
+    margin-top: 16px;
+    padding-top: 14px;
+    border-top: 1px dashed var(--border);
+  }
+  .fx-title {
+    font-size: 0.78rem;
+    font-weight: 800;
+    text-transform: uppercase;
+    color: var(--muted);
+    margin-bottom: 8px;
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="card">
+    <h1>Audífono Direccional con Ecualizador de Voz</h1>
+    <div class="muted" style="margin-bottom:12px;">
+      Usá preferentemente <strong>auriculares con cable</strong>. En audio en vivo existe un retardo mínimo propio del sistema (y mayor en Bluetooth), por lo que escuchar tu propia voz mientras hablás puede resultar molesto; usá <strong>Silenciar</strong> al hablar o enfocá la escucha hacia sonidos externos.
+    </div>
+
+    <div class="row">
+      <button id="btnAid" class="primary" type="button" onclick="toggleAid()">Activar audífono</button>
+      <button id="btnMute" type="button" onclick="toggleMute()" disabled>Silenciar salida</button>
+    </div>
+
+    <div style="margin-top:14px;">
+      <div style="display:flex; justify-content:space-between; font-size:0.84rem; font-weight:700; margin-bottom:4px;">
+        <span>Ganancia</span><span id="gainLbl">120%</span>
+      </div>
+      <input id="gainSlider" type="range" min="20" max="300" value="120" oninput="setGain(this.value)">
+    </div>
+
+    <div class="meter"><div id="meterFill" class="fill"></div></div>
+    <div id="aidSt" class="muted">Listo · Pasa-altos 300 Hz · Realce +10 dB (2500 Hz, Q=1.2) · Limitador -12 dB (ratio 12).</div>
+
+    <!-- Sección aparte y bien distinguida para entretenimiento -->
+    <div class="fx-box">
+      <div class="fx-title">Extra · Efectos para probar (separado de Voz Clara)</div>
+      <div class="row">
+        <button id="mode-clean" class="on" type="button" onclick="setFunEffect('clean')">Voz Clara (Base)</button>
+        <button id="mode-water" type="button" onclick="setFunEffect('water')">Bajo el agua</button>
+        <button id="mode-robot" type="button" onclick="setFunEffect('robot')">Robot</button>
+        <button id="mode-cave" type="button" onclick="setFunEffect('cave')">Eco / Caverna</button>
+        <button id="mode-radio" type="button" onclick="setFunEffect('radio')">Walkie / Radio</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+let stream = null, ctx = null, analyser = null, gainNode = null, raf = null, muted = false;
+let funMode = 'clean';
+let waterFilter = null, radioFilter = null, dryGain = null, wetGain = null;
+let caveDelay = null, caveFb = null, robotOsc = null, robotModGain = null, robotDepth = null;
+
+async function requestWake(){
+  if(!('wakeLock' in navigator)) return;
+  try{ await navigator.wakeLock.request('screen'); }catch(e){}
+}
+
+function cleanupAudioNodes(){
+  if(raf){ cancelAnimationFrame(raf); raf = null; }
+  if(stream){ stream.getTracks().forEach(t => t.stop()); stream = null; }
+  if(robotOsc){ try{ robotOsc.stop(); }catch(e){} robotOsc = null; }
+  if(ctx){ ctx.close().catch(() => {}); ctx = null; }
+  analyser = null; gainNode = null; waterFilter = null; radioFilter = null;
+  dryGain = null; wetGain = null; caveDelay = null; caveFb = null;
+  robotModGain = null; robotDepth = null;
+}
+
+async function toggleAid(){
+  const btn = document.getElementById('btnAid');
+  const btnMute = document.getElementById('btnMute');
+  const st = document.getElementById('aidSt');
+
+  if(stream){
+    cleanupAudioNodes();
+    muted = false;
+    btnMute.disabled = true;
+    btnMute.classList.remove('on');
+    btnMute.textContent = 'Silenciar salida';
+    btn.textContent = 'Activar audífono';
+    document.getElementById('meterFill').style.width = '0%';
+    st.textContent = 'Audífono detenido.';
+    return;
+  }
+
+  try{
+    await requestWake();
+    stream = await navigator.mediaDevices.getUserMedia({
+      audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false }
+    });
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    try{
+      ctx = new AudioCtx({ latencyHint: 'interactive' });
+    } catch(e){
+      ctx = new AudioCtx();
+    }
+    const src = ctx.createMediaStreamSource(stream);
+
+    // Cadena base de voz clara
+    const hp = ctx.createBiquadFilter();
+    hp.type = 'highpass';
+    hp.frequency.value = 300;
+
+    const eq = ctx.createBiquadFilter();
+    eq.type = 'peaking';
+    eq.frequency.value = 2500;
+    eq.Q.value = 1.2;
+    eq.gain.value = 10;
+
+    const lim = ctx.createDynamicsCompressor();
+    lim.threshold.value = -12;
+    lim.ratio.value = 12;
+    lim.attack.value = 0.003;
+    lim.release.value = 0.12;
+
+    // Nodos de efectos extra (bajo el agua, robot, eco/caverna, walkie/radio)
+    waterFilter = ctx.createBiquadFilter();
+    waterFilter.type = 'lowpass';
+    waterFilter.frequency.value = 18000;
+    waterFilter.Q.value = 1.2;
+
+    radioFilter = ctx.createBiquadFilter();
+    radioFilter.type = 'bandpass';
+    radioFilter.frequency.value = 1400;
+    radioFilter.Q.value = 0.25;
+
+    dryGain = ctx.createGain();
+    dryGain.gain.value = 1;
+
+    wetGain = ctx.createGain();
+    wetGain.gain.value = 0;
+
+    caveDelay = ctx.createDelay(1.0);
+    caveDelay.delayTime.value = 0.22;
+
+    caveFb = ctx.createGain();
+    caveFb.gain.value = 0;
+
+    // Modulación de amplitud para efecto Robot sin alterar la ganancia base en reposo
+    const robotBias = ctx.createConstantSource();
+    robotBias.offset.value = 1;
+    robotBias.start();
+
+    robotOsc = ctx.createOscillator();
+    robotOsc.type = 'sawtooth';
+    robotOsc.frequency.value = 55;
+
+    robotDepth = ctx.createGain();
+    robotDepth.gain.value = 0;
+
+    robotModGain = ctx.createGain();
+    robotModGain.gain.value = 1;
+
+    robotBias.connect(robotModGain.gain);
+    robotOsc.connect(robotDepth);
+    robotDepth.connect(robotModGain.gain);
+    robotOsc.start();
+
+    gainNode = ctx.createGain();
+    applyGainValue();
+
+    analyser = ctx.createAnalyser();
+    analyser.fftSize = 256;
+
+    // Conexiones
+    src.connect(hp);
+    hp.connect(eq);
+    eq.connect(lim);
+
+    lim.connect(waterFilter);
+    waterFilter.connect(radioFilter);
+
+    // Rama seca (limpia / filtrada)
+    radioFilter.connect(dryGain);
+    dryGain.connect(robotModGain);
+
+    // Rama húmeda (eco / caverna / subacuático)
+    radioFilter.connect(caveDelay);
+    caveDelay.connect(caveFb);
+    caveFb.connect(caveDelay);
+    caveDelay.connect(wetGain);
+    wetGain.connect(robotModGain);
+
+    robotModGain.connect(gainNode);
+    gainNode.connect(analyser);
+    gainNode.connect(ctx.destination);
+
+    applyFunEffectParams();
+
+    btn.textContent = 'Detener audífono';
+    btnMute.disabled = false;
+    st.textContent = 'Escuchando en vivo (latencia base estimada: ' + Math.round((ctx.baseLatency || 0) * 1000) + ' ms).';
+    tick();
+  } catch(e){
+    cleanupAudioNodes();
+    st.textContent = 'No se pudo acceder al micrófono. Revisá permisos o conexión HTTPS.';
+  }
+}
+
+function setFunEffect(mode){
+  funMode = mode;
+  document.querySelectorAll('[id^="mode-"]').forEach(b => b.classList.remove('on'));
+  const activeBtn = document.getElementById('mode-' + mode);
+  if(activeBtn) activeBtn.classList.add('on');
+  applyFunEffectParams();
+}
+
+function applyFunEffectParams(){
+  if(!ctx || !waterFilter || !radioFilter || !dryGain || !wetGain || !caveDelay || !caveFb || !robotOsc || !robotDepth) return;
+  const now = ctx.currentTime;
+
+  // Resetear a estado base
+  waterFilter.frequency.setTargetAtTime(18000, now, 0.03);
+  waterFilter.Q.setTargetAtTime(1.0, now, 0.03);
+  radioFilter.type = 'bandpass';
+  radioFilter.frequency.setTargetAtTime(1200, now, 0.03);
+  radioFilter.Q.setTargetAtTime(0.15, now, 0.03);
+  dryGain.gain.setTargetAtTime(1.0, now, 0.03);
+  wetGain.gain.setTargetAtTime(0.0, now, 0.03);
+  caveFb.gain.setTargetAtTime(0.0, now, 0.03);
+  robotDepth.gain.setTargetAtTime(0.0, now, 0.03);
+
+  if(funMode === 'water'){
+    waterFilter.frequency.setTargetAtTime(420, now, 0.04);
+    waterFilter.Q.setTargetAtTime(3.2, now, 0.04);
+    caveDelay.delayTime.setTargetAtTime(0.045, now, 0.04);
+    caveFb.gain.setTargetAtTime(0.28, now, 0.04);
+    wetGain.gain.setTargetAtTime(0.35, now, 0.04);
+  } else if(funMode === 'robot'){
+    robotOsc.frequency.setTargetAtTime(55, now, 0.03);
+    robotDepth.gain.setTargetAtTime(0.55, now, 0.03);
+  } else if(funMode === 'cave'){
+    caveDelay.delayTime.setTargetAtTime(0.24, now, 0.04);
+    caveFb.gain.setTargetAtTime(0.36, now, 0.04);
+    wetGain.gain.setTargetAtTime(0.45, now, 0.04);
+  } else if(funMode === 'radio'){
+    radioFilter.type = 'bandpass';
+    radioFilter.frequency.setTargetAtTime(1450, now, 0.03);
+    radioFilter.Q.setTargetAtTime(2.8, now, 0.03);
+  }
+}
+
+function applyGainValue(){
+  if(!gainNode || !ctx) return;
+  const target = muted ? 0 : (document.getElementById('gainSlider').value / 100);
+  gainNode.gain.setTargetAtTime(target, ctx.currentTime, 0.02);
+}
+
+function setGain(v){
+  document.getElementById('gainLbl').textContent = v + '%';
+  applyGainValue();
+}
+
+function toggleMute(){
+  muted = !muted;
+  const btnMute = document.getElementById('btnMute');
+  btnMute.classList.toggle('on', muted);
+  btnMute.textContent = muted ? 'Activar salida' : 'Silenciar salida';
+  applyGainValue();
+  document.getElementById('aidSt').textContent = muted ? 'Salida silenciada (micrófono en espera).' : 'Salida activa.';
+}
+
+function tick(){
+  if(!analyser) return;
+  const arr = new Uint8Array(analyser.frequencyBinCount);
+  analyser.getByteTimeDomainData(arr);
+  let peak = 0;
+  for(let i = 0; i < arr.length; i++){
+    const d = Math.abs(arr[i] - 128) / 128;
+    if(d > peak) peak = d;
+  }
+  const pct = Math.min(100, Math.round(peak * 170));
+  const fill = document.getElementById('meterFill');
+  fill.style.width = pct + '%';
+  fill.classList.toggle('clip', pct >= 92);
+  raf = requestAnimationFrame(tick);
+}
+</script>
+</body>
+</html>

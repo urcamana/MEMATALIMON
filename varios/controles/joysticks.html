@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#9B6BBE">
+<title>Probador de Joysticks · Me Mata Limón!</title>
+<style>
+  :root {
+    --bg: #F3EDF8;
+    --surface: #FFFFFF;
+    --surface-2: #F7F2FC;
+    --border: #D8C4EC;
+    --text: #2D1B3D;
+    --muted: #7A6A8C;
+    --acc: #9B6BBE;
+    --ok: #2E9E6B;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    padding: 16px;
+  }
+  .wrap { max-width: 620px; margin: 0 auto; }
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 16px;
+    box-shadow: 0 4px 16px rgba(155, 107, 190, 0.08);
+  }
+  h1 { margin: 0 0 6px; font-size: 1.2rem; }
+  .muted { color: var(--muted); font-size: 0.84rem; line-height: 1.45; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 12px; }
+  @media (max-width: 500px) { .grid2 { grid-template-columns: 1fr; } }
+  .box {
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 12px;
+    text-align: center;
+  }
+  .radar {
+    position: relative;
+    width: 126px;
+    height: 126px;
+    border-radius: 999px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    margin: 8px auto;
+  }
+  .dot {
+    position: absolute;
+    width: 16px;
+    height: 16px;
+    border-radius: 999px;
+    background: var(--acc);
+    border: 2px solid #FFFFFF;
+    box-shadow: 0 2px 6px rgba(45, 27, 61, 0.25);
+    left: 50%;
+    top: 50%;
+    transform: translate(-50%, -50%);
+  }
+  .bar {
+    height: 16px;
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    overflow: hidden;
+    margin: 4px 0 10px;
+  }
+  .fill { height: 100%; width: 0%; background: var(--ok); transition: width 0.05s linear; }
+  .btns { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+  .chip {
+    padding: 6px 10px;
+    border-radius: 8px;
+    font-size: 0.78rem;
+    font-weight: 700;
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    color: var(--muted);
+  }
+  .chip.on { background: var(--acc); border-color: var(--acc); color: #FFFFFF; }
+  button {
+    font-family: inherit;
+    border-radius: 11px;
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--text);
+    padding: 9px 13px;
+    font-size: 0.88rem;
+    font-weight: 700;
+    cursor: pointer;
+    margin-top: 10px;
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="card">
+    <h1>Probador de Joysticks</h1>
+    <div id="padSt" class="muted">Conectá un mando por Bluetooth, OTG o USB y presioná un botón.</div>
+    <div class="muted" style="margin-top:6px;">
+      Nota: la Gamepad API estándar del navegador lee sticks, gatillos y botones mapeados (incluyendo extras o clic de touchpad según el mando), pero no expone de forma uniforme el giroscopio ni el tacto multitouch del touchpad de PS4/PS5.
+    </div>
+    <button type="button" onclick="vibratePad()">Probar vibración</button>
+
+    <div class="grid2">
+      <div class="box">
+        <div style="font-size:0.76rem; font-weight:700; color:var(--muted);">STICK IZQUIERDO</div>
+        <div class="radar"><div id="dotL" class="dot"></div></div>
+        <div id="driftL" class="muted">Drift: 0% · X:0.00 Y:0.00</div>
+      </div>
+      <div class="box">
+        <div style="font-size:0.76rem; font-weight:700; color:var(--muted);">STICK DERECHO</div>
+        <div class="radar"><div id="dotR" class="dot"></div></div>
+        <div id="driftR" class="muted">Drift: 0% · X:0.00 Y:0.00</div>
+      </div>
+    </div>
+
+    <div style="margin-top:12px;">
+      <div class="muted" style="font-weight:700;">Gatillo L2</div>
+      <div class="bar"><div id="l2Fill" class="fill"></div></div>
+      <div class="muted" style="font-weight:700;">Gatillo R2</div>
+      <div class="bar"><div id="r2Fill" class="fill"></div></div>
+    </div>
+
+    <div id="chips" class="btns"></div>
+  </div>
+</div>
+
+<script>
+const BASE_NAMES = [
+  'A/×', 'B/○', 'X/□', 'Y/△', 'L1', 'R1', 'L2', 'R2',
+  'Select/Share', 'Start/Options', 'L3', 'R3',
+  'Arriba', 'Abajo', 'Izq', 'Der', 'PS/Home', 'Touchpad/Extra'
+];
+
+let renderedCount = 0;
+function ensureButtonChips(count){
+  if(count === renderedCount) return;
+  const box = document.getElementById('chips');
+  const html = [];
+  for(let i = 0; i < count; i++){
+    const label = BASE_NAMES[i] || `Botón ${i}`;
+    html.push(`<span id="b-${i}" class="chip">${i}: ${label}</span>`);
+  }
+  box.innerHTML = html.join('');
+  renderedCount = count;
+}
+
+ensureButtonChips(18);
+
+if('wakeLock' in navigator){
+  navigator.wakeLock.request('screen').catch(() => {});
+}
+
+function vibratePad(){
+  const pads = navigator.getGamepads ? navigator.getGamepads() : [];
+  const p = [...pads].find(Boolean);
+  if(!p || !p.vibrationActuator){
+    alert('Mando no detectado o sin vibración disponible.');
+    return;
+  }
+  p.vibrationActuator.playEffect('dual-rumble', { duration: 400, strongMagnitude: 0.8, weakMagnitude: 0.5 }).catch(() => {});
+}
+
+function loop(){
+  const pads = navigator.getGamepads ? navigator.getGamepads() : [];
+  const p = [...pads].find(Boolean);
+  const st = document.getElementById('padSt');
+
+  if(p){
+    st.textContent = `Mando activo: ${p.id} (${p.buttons.length} botones · ${p.axes.length} ejes)`;
+    ensureButtonChips(p.buttons.length);
+
+    const lx = p.axes[0] || 0, ly = p.axes[1] || 0;
+    const rx = p.axes[2] || 0, ry = p.axes[3] || 0;
+
+    document.getElementById('dotL').style.left = (50 + lx * 42) + '%';
+    document.getElementById('dotL').style.top = (50 + ly * 42) + '%';
+    document.getElementById('dotR').style.left = (50 + rx * 42) + '%';
+    document.getElementById('dotR').style.top = (50 + ry * 42) + '%';
+
+    document.getElementById('driftL').textContent = `Drift: ${Math.round(Math.hypot(lx, ly) * 100)}% · X:${lx.toFixed(2)} Y:${ly.toFixed(2)}`;
+    document.getElementById('driftR').textContent = `Drift: ${Math.round(Math.hypot(rx, ry) * 100)}% · X:${rx.toFixed(2)} Y:${ry.toFixed(2)}`;
+
+    document.getElementById('l2Fill').style.width = Math.round((p.buttons[6] ? p.buttons[6].value : 0) * 100) + '%';
+    document.getElementById('r2Fill').style.width = Math.round((p.buttons[7] ? p.buttons[7].value : 0) * 100) + '%';
+
+    p.buttons.forEach((b, i) => {
+      const el = document.getElementById('b-' + i);
+      if(el) el.classList.toggle('on', Boolean(b && b.pressed));
+    });
+  } else {
+    st.textContent = 'Conectá un mando por Bluetooth, OTG o USB y presioná un botón.';
+  }
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>

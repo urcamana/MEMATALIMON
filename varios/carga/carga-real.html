@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#9B6BBE">
+<title>Carga Real · Me Mata Limón!</title>
+<style>
+  :root {
+    --bg: #F3EDF8;
+    --surface: #FFFFFF;
+    --surface-2: #F7F2FC;
+    --border: #D8C4EC;
+    --text: #2D1B3D;
+    --muted: #7A6A8C;
+    --acc: #9B6BBE;
+    --ok: #2E9E6B;
+    --warn: #C97A16;
+    --bad: #D9485F;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    padding: 16px;
+  }
+  .wrap { max-width: 620px; margin: 0 auto; display: flex; flex-direction: column; gap: 12px; }
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 16px;
+    box-shadow: 0 4px 16px rgba(155, 107, 190, 0.08);
+  }
+  h1 { margin: 0 0 6px; font-size: 1.2rem; }
+  .muted { color: var(--muted); font-size: 0.84rem; line-height: 1.45; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 10px; }
+  @media (max-width: 500px) { .grid2 { grid-template-columns: 1fr; } }
+  .stat {
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 11px;
+  }
+  .lbl { font-size: 0.72rem; text-transform: uppercase; color: var(--muted); font-weight: 700; }
+  .val { font-size: 1.15rem; font-weight: 800; margin-top: 3px; }
+  .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 12px; }
+  input[type="text"], button {
+    font-family: inherit;
+    border-radius: 11px;
+    border: 1px solid var(--border);
+    background: var(--surface-2);
+    color: var(--text);
+    padding: 9px 12px;
+    font-size: 0.88rem;
+  }
+  input[type="text"] { flex: 1; min-width: 170px; }
+  button { background: var(--surface); font-weight: 700; cursor: pointer; }
+  button.primary { background: var(--acc); border-color: var(--acc); color: #FFFFFF; }
+  .badge {
+    display: inline-block;
+    padding: 5px 10px;
+    border-radius: 999px;
+    font-size: 0.76rem;
+    font-weight: 800;
+    text-transform: uppercase;
+  }
+  .b-slow { background: rgba(217, 72, 95, 0.14); color: var(--bad); border: 1px solid rgba(217, 72, 95, 0.35); }
+  .b-std { background: rgba(201, 122, 22, 0.14); color: var(--warn); border: 1px solid rgba(201, 122, 22, 0.35); }
+  .b-fast { background: rgba(46, 158, 107, 0.14); color: var(--ok); border: 1px solid rgba(46, 158, 107, 0.35); }
+  .hist-item {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 10px 12px;
+    margin-top: 8px;
+    font-size: 0.86rem;
+  }
+  .mono { font-family: monospace; color: var(--text); font-weight: 700; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="card">
+    <h1>Carga Real y Detector de Cables</h1>
+    <div id="batNote" class="muted">Consultando estado de batería...</div>
+
+    <div class="grid2">
+      <div class="stat"><div class="lbl">Nivel y Estado</div><div id="bState" class="val">--% · --</div></div>
+      <div class="stat"><div class="lbl">Tasa Real</div><div id="bRate" class="val">-- %/min</div></div>
+      <div class="stat"><div class="lbl">Potencia Estimada</div><div id="bPower" class="val">-- W</div></div>
+      <div class="stat"><div class="lbl">Tiempo al 100%</div><div id="bEta" class="val">--</div></div>
+    </div>
+
+    <div class="row">
+      <span id="bClass" class="badge b-std">Sin medición aún</span>
+      <input id="cableName" type="text" placeholder="Ej: Cable Viejo / Cable Nuevo">
+      <button class="primary" type="button" onclick="saveSample()">Guardar prueba</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <div style="font-weight:800;">Historial comparativo local</div>
+    <div id="histBox" class="muted" style="margin-top:6px;">Todavía no hay pruebas guardadas.</div>
+  </div>
+</div>
+
+<script>
+let bat = null, lastPct = null, lastTs = null, ratePerMin = null;
+
+async function requestWake(){
+  if(!('wakeLock' in navigator)) return;
+  try{ await navigator.wakeLock.request('screen'); }catch(e){}
+}
+
+function classify(r){
+  if(r === null || r <= 0) return { text: 'Sin tasa aún', cls: 'b-std' };
+  if(r < 0.65) return { text: 'Carga Lenta', cls: 'b-slow' };
+  if(r < 1.35) return { text: 'Carga Estándar', cls: 'b-std' };
+  return { text: 'Carga Rápida', cls: 'b-fast' };
+}
+
+function renderBat(){
+  if(!bat) return;
+  const pct = Math.round(bat.level * 100);
+  const now = Date.now();
+  if(lastPct !== null && lastTs !== null && pct > lastPct && bat.charging){
+    const mins = (now - lastTs) / 60000;
+    if(mins > 0.05) ratePerMin = (pct - lastPct) / mins;
+  }
+  if(lastPct === null || pct !== lastPct){ lastPct = pct; lastTs = now; }
+
+  document.getElementById('bState').textContent = `${pct}% · ${bat.charging ? 'Cargando' : 'Sin cargar'}`;
+  document.getElementById('bRate').textContent = ratePerMin ? `${ratePerMin.toFixed(2)} %/min` : 'Midiendo...';
+  const estW = ratePerMin ? Math.max(2, Math.round(ratePerMin * 12)) : (bat.charging ? 10 : 0);
+  document.getElementById('bPower').textContent = bat.charging ? `~${estW} W` : '0 W';
+  document.getElementById('bEta').textContent = (bat.charging && ratePerMin && pct < 100)
+    ? `~${Math.round((100 - pct) / ratePerMin)} min` : (pct >= 100 ? '100%' : '--');
+
+  const c = classify(ratePerMin);
+  const badge = document.getElementById('bClass');
+  badge.textContent = c.text;
+  badge.className = 'badge ' + c.cls;
+}
+
+async function initBat(){
+  const note = document.getElementById('batNote');
+  if(!('getBattery' in navigator)){
+    note.textContent = 'Este navegador (por ejemplo Safari en iOS) no expone la API de batería. Podés anotar comparativas manualmente.';
+    return;
+  }
+  try{
+    bat = await navigator.getBattery();
+    requestWake();
+    note.textContent = 'Midiendo en tiempo real cuánto tarda en subir cada % de carga.';
+    renderBat();
+    ['levelchange', 'chargingchange'].forEach(ev => bat.addEventListener(ev, renderBat));
+  } catch(e){
+    note.textContent = 'No fue posible acceder al estado de batería.';
+  }
+}
+
+function saveSample(){
+  const name = document.getElementById('cableName').value.trim() || 'Prueba de cable';
+  const rate = ratePerMin ? `${ratePerMin.toFixed(2)} %/min` : 'Sin tasa';
+  const cls = classify(ratePerMin).text;
+  const hora = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  const list = JSON.parse(localStorage.getItem('mml_carga_hist') || '[]');
+  list.unshift({ name, rate, cls, hora });
+  localStorage.setItem('mml_carga_hist', JSON.stringify(list.slice(0, 8)));
+  renderHist();
+}
+
+function renderHist(){
+  const list = JSON.parse(localStorage.getItem('mml_carga_hist') || '[]');
+  const box = document.getElementById('histBox');
+  if(!list.length){ box.textContent = 'Todavía no hay pruebas guardadas.'; return; }
+  box.innerHTML = list.map(i =>
+    `<div class="hist-item"><span><strong>${i.name}</strong> <span class="muted">(${i.hora})</span></span><span class="mono">${i.rate} · ${i.cls}</span></div>`
+  ).join('');
+}
+
+initBat();
+renderHist();
+</script>
+</body>
+</html>

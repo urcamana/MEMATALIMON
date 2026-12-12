@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#9B6BBE">
+<title>Controles Universales e IR · Me Mata Limón!</title>
+<style>
+  :root {
+    --bg: #F3EDF8;
+    --surface: #FFFFFF;
+    --surface-2: #F7F2FC;
+    --border: #D8C4EC;
+    --text: #2D1B3D;
+    --muted: #7A6A8C;
+    --acc: #9B6BBE;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    padding: 16px;
+  }
+  .wrap { max-width: 620px; margin: 0 auto; display: flex; flex-direction: column; gap: 12px; }
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 16px;
+    box-shadow: 0 4px 16px rgba(155, 107, 190, 0.08);
+  }
+  h1 { margin: 0 0 8px; font-size: 1.2rem; }
+  .muted { color: var(--muted); font-size: 0.84rem; line-height: 1.45; }
+  .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  select, input[type="text"], button {
+    font-family: inherit;
+    border-radius: 11px;
+    border: 1px solid var(--border);
+    background: var(--surface-2);
+    color: var(--text);
+    padding: 9px 12px;
+    font-size: 0.88rem;
+  }
+  input[type="text"] { flex: 1; min-width: 170px; }
+  button { background: var(--surface); font-weight: 700; cursor: pointer; }
+  button.primary { background: var(--acc); border-color: var(--acc); color: #FFFFFF; }
+  .pinned {
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 10px 12px;
+    margin-top: 10px;
+  }
+  .list { display: flex; flex-direction: column; gap: 8px; max-height: 290px; overflow-y: auto; margin-top: 10px; }
+  .item {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 10px 12px;
+  }
+  .codes { font-family: monospace; color: var(--acc); font-weight: 800; font-size: 0.9rem; }
+  video.cam {
+    width: 100%;
+    max-height: 250px;
+    border-radius: 12px;
+    background: #1A1224;
+    border: 1px solid var(--border);
+    display: none;
+    margin-top: 10px;
+    filter: contrast(1.8) saturate(1.8) hue-rotate(25deg);
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="card">
+    <h1>Códigos Universales (3 y 4 dígitos)</h1>
+    <div class="row">
+      <select id="devType" onchange="renderCodes()">
+        <option value="aire">Aire Acondicionado (aire.json)</option>
+        <option value="tv-tubo">TV Tubo / CRT (tv-tubo.json)</option>
+        <option value="tv-led-smart">TV LED / Smart (tv-led-smart.json)</option>
+      </select>
+      <input id="brandFilter" type="text" placeholder="Buscar marca o código..." oninput="renderCodes()">
+    </div>
+    <div id="dbStatus" class="muted" style="margin-top:8px;">Cargando bases de códigos...</div>
+    <div class="pinned">
+      <div class="muted" style="font-size:0.72rem; text-transform:uppercase; font-weight:700;">Código fijado</div>
+      <div id="pinnedLbl" style="font-weight:800; margin-top:2px;">Ninguno</div>
+    </div>
+    <div id="codeList" class="list"></div>
+  </div>
+
+  <div class="card">
+    <div style="font-weight:800; margin-bottom:6px;">Botón SET (3s) y Probador Infrarrojo</div>
+    <div class="muted" style="margin-bottom:10px;">
+      Mantené presionado <strong>SET</strong> hasta que parpadee, ingresá el código y confirmá con <strong>POWER / OK</strong>.
+    </div>
+    <div class="row">
+      <button type="button" onclick="startSet3s()">Temporizador SET (3s)</button>
+      <span id="setTimerLbl" class="muted" style="font-weight:700;">Listo</span>
+    </div>
+    <div class="row" style="margin-top:10px;">
+      <button id="btnCam" class="primary" type="button" onclick="toggleIrCam()">Abrir cámara trasera (Ver IR)</button>
+    </div>
+    <video id="irVid" class="cam" autoplay playsinline muted></video>
+  </div>
+</div>
+
+<script>
+const FALLBACK_DB = {
+  aire: [{ brand: 'BGH', codes: ['001', '002', '015'] }],
+  'tv-tubo': [{ brand: 'Philips', codes: ['001', '003', '014'] }],
+  'tv-led-smart': [{ brand: 'Samsung', codes: ['001', '004', '1082'] }]
+};
+
+const DB = { aire: [], 'tv-tubo': [], 'tv-led-smart': [] };
+
+async function loadJsonFiles(){
+  const files = ['aire', 'tv-tubo', 'tv-led-smart'];
+  let loadedAny = false;
+  for(const key of files){
+    try{
+      const res = await fetch(`./${key}.json`, { cache: 'no-store' });
+      if(!res.ok) throw new Error('HTTP ' + res.status);
+      const data = await res.json();
+      DB[key] = Array.isArray(data) ? data : [];
+      loadedAny = true;
+    } catch(e){
+      DB[key] = FALLBACK_DB[key] || [];
+    }
+  }
+  document.getElementById('dbStatus').textContent = loadedAny
+    ? 'Bases cargadas desde archivos JSON locales.'
+    : 'Usando lista interna de respaldo (abrilo desde servidor/hosting para leer los .json).';
+  renderCodes();
+}
+
+async function requestWake(){
+  if(!('wakeLock' in navigator)) return;
+  try{ await navigator.wakeLock.request('screen'); }catch(e){}
+}
+
+function renderCodes(){
+  const t = document.getElementById('devType').value;
+  const q = document.getElementById('brandFilter').value.trim().toLowerCase();
+  const rows = (DB[t] || []).filter(x => {
+    const brandMatch = (x.brand || '').toLowerCase().includes(q);
+    const codeMatch = (x.codes || []).some(c => String(c).toLowerCase().includes(q));
+    return !q || brandMatch || codeMatch;
+  });
+
+  document.getElementById('codeList').innerHTML = rows.map(x => {
+    const codesArr = Array.isArray(x.codes) ? x.codes : [];
+    const rawFirst = String(codesArr[0] || '');
+    const firstCode = rawFirst.split('-')[0].trim();
+    return `<div class="item">
+      <div><strong>${x.brand}</strong><div class="codes">${codesArr.join(', ')}</div></div>
+      <button type="button" onclick="pinCode('${t.toUpperCase()} · ${x.brand}', '${firstCode}')">Fijar mi Código</button>
+    </div>`;
+  }).join('') || '<div class="muted">Sin resultados.</div>';
+}
+
+function pinCode(label, code){
+  localStorage.setItem('mml_pinned_code', JSON.stringify({ label, code }));
+  showPinned();
+}
+
+function showPinned(){
+  const raw = localStorage.getItem('mml_pinned_code');
+  const el = document.getElementById('pinnedLbl');
+  if(!raw){ el.textContent = 'Ninguno'; return; }
+  const d = JSON.parse(raw);
+  el.textContent = `${d.code} (${d.label})`;
+}
+
+function startSet3s(){
+  let n = 3;
+  const lbl = document.getElementById('setTimerLbl');
+  lbl.textContent = `SET en ${n}s...`;
+  const id = setInterval(() => {
+    n--;
+    if(n > 0) lbl.textContent = `SET en ${n}s...`;
+    else { clearInterval(id); lbl.textContent = '¡Ingresá el código!'; }
+  }, 1000);
+}
+
+let camStream = null;
+async function toggleIrCam(){
+  const vid = document.getElementById('irVid');
+  const btn = document.getElementById('btnCam');
+  if(camStream){
+    camStream.getTracks().forEach(t => t.stop());
+    camStream = null;
+    vid.style.display = 'none';
+    btn.textContent = 'Abrir cámara trasera (Ver IR)';
+    return;
+  }
+  try{
+    await requestWake();
+    camStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' } }, audio: false });
+    vid.srcObject = camStream;
+    vid.style.display = 'block';
+    btn.textContent = 'Cerrar cámara IR';
+  } catch(e){
+    alert('No se pudo abrir la cámara trasera.');
+  }
+}
+
+showPinned();
+loadJsonFiles();
+</script>
+</body>
+</html>
