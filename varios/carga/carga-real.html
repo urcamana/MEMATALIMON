@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#9B6BBE">
-<title>Carga Real · Me Mata Limón!</title>
+<title>Carga Real y Consumo · Me Mata Limón!</title>
 <style>
   :root {
     --bg: #F3EDF8;
@@ -17,6 +17,7 @@
     --ok: #2E9E6B;
     --warn: #C97A16;
     --bad: #D9485F;
+    --turbo: #6A3DE8;
   }
   * { box-sizing: border-box; }
   body {
@@ -67,9 +68,21 @@
     font-weight: 800;
     text-transform: uppercase;
   }
+  .b-idle { background: var(--surface-2); color: var(--muted); border: 1px solid var(--border); }
   .b-slow { background: rgba(217, 72, 95, 0.14); color: var(--bad); border: 1px solid rgba(217, 72, 95, 0.35); }
   .b-std { background: rgba(201, 122, 22, 0.14); color: var(--warn); border: 1px solid rgba(201, 122, 22, 0.35); }
   .b-fast { background: rgba(46, 158, 107, 0.14); color: var(--ok); border: 1px solid rgba(46, 158, 107, 0.35); }
+  .b-turbo { background: rgba(106, 61, 232, 0.14); color: var(--turbo); border: 1px solid rgba(106, 61, 232, 0.35); }
+  .b-drain { background: rgba(201, 122, 22, 0.14); color: var(--warn); border: 1px solid rgba(201, 122, 22, 0.35); }
+  .alert-box {
+    margin-top: 10px;
+    padding: 9px 12px;
+    border-radius: 11px;
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    font-size: 0.82rem;
+    color: var(--text);
+  }
   .hist-item {
     display: flex;
     justify-content: space-between;
@@ -83,6 +96,14 @@
     font-size: 0.86rem;
   }
   .mono { font-family: monospace; color: var(--text); font-weight: 700; }
+  .footer-actions {
+    margin-top: 10px;
+    padding-top: 12px;
+    border-top: 1px dashed var(--border);
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
 </style>
 </head>
 <body>
@@ -92,14 +113,22 @@
     <div id="batNote" class="muted">Consultando estado de batería...</div>
 
     <div class="grid2">
-      <div class="stat"><div class="lbl">Nivel y Estado</div><div id="bState" class="val">--% · --</div></div>
-      <div class="stat"><div class="lbl">Tasa Real</div><div id="bRate" class="val">-- %/min</div></div>
-      <div class="stat"><div class="lbl">Potencia Estimada</div><div id="bPower" class="val">-- W</div></div>
-      <div class="stat"><div class="lbl">Tiempo al 100%</div><div id="bEta" class="val">--</div></div>
+      <div class="stat"><div class="lbl">Nivel y Estado</div><div id="bState" class="val">0% · --</div></div>
+      <div class="stat"><div id="bRateLbl" class="lbl">Tasa Real</div><div id="bRate" class="val">0.00 %/min</div></div>
+      <div class="stat"><div class="lbl">Potencia Estimada</div><div id="bPower" class="val">0 W</div></div>
+      <div class="stat"><div id="bEtaLbl" class="lbl">Tiempo al 100%</div><div id="bEta" class="val">0 min</div></div>
     </div>
 
     <div class="row">
-      <span id="bClass" class="badge b-std">Sin medición aún</span>
+      <span id="bClass" class="badge b-idle">Sin medición</span>
+      <button type="button" onclick="resetMeasurement()">Reiniciar medición</button>
+    </div>
+
+    <div id="batTip" class="alert-box">
+      Los valores de potencia (W) y tiempo restante son estimaciones según el avance real del porcentaje de batería.
+    </div>
+
+    <div class="row">
       <input id="cableName" type="text" placeholder="Ej: Cable Viejo / Cable Nuevo">
       <button class="primary" type="button" onclick="saveSample()">Guardar prueba</button>
     </div>
@@ -107,60 +136,185 @@
 
   <div class="card">
     <div style="font-weight:800;">Historial comparativo local</div>
+    <div class="muted" style="margin-top:2px;">Escala de carga: &lt;10 W Lenta · 10–14 W Estándar · 15–19 W Rápida · ≥20 W Turbo.</div>
     <div id="histBox" class="muted" style="margin-top:6px;">Todavía no hay pruebas guardadas.</div>
+  </div>
+
+  <div class="card">
+    <div style="font-weight:800;">Datos del dispositivo y sesión</div>
+    <div id="devInfoBox" class="muted" style="margin-top:6px;">Cargando datos técnicos...</div>
+
+    <div class="footer-actions">
+      <div class="row" style="margin-top:0;">
+        <button type="button" onclick="clearTabMemory()">Limpiar memoria de pestaña / sesión</button>
+        <span id="memCleanMsg" class="muted" style="font-weight:700;"></span>
+      </div>
+      <div class="muted" style="font-size:0.78rem;">
+        Por seguridad del navegador, una web no puede forzar la liberación de RAM de otras apps ni del sistema operativo; este botón limpia los datos temporales y buffers de esta pestaña y reinicia la sesión.
+      </div>
+    </div>
   </div>
 </div>
 
 <script>
-let bat = null, lastPct = null, lastTs = null, ratePerMin = null;
+let bat = null;
+let sessionStartMs = Date.now();
+let startPct = null;
+let lastPct = null;
+let lastTs = null;
+let chargeRatePerMin = null;
+let drainRatePerMin = null;
+let estWatts = 0;
+let scratchBuffer = [];
 
 async function requestWake(){
   if(!('wakeLock' in navigator)) return;
   try{ await navigator.wakeLock.request('screen'); }catch(e){}
 }
 
-function classify(r){
-  if(r === null || r <= 0) return { text: 'Sin tasa aún', cls: 'b-std' };
-  if(r < 0.65) return { text: 'Carga Lenta', cls: 'b-slow' };
-  if(r < 1.35) return { text: 'Carga Estándar', cls: 'b-std' };
-  return { text: 'Carga Rápida', cls: 'b-fast' };
+function classifyByWatts(watts, hasMeasurement){
+  if(!hasMeasurement || watts <= 0) return { text: 'Sin medición', cls: 'b-idle' };
+  if(watts < 10) return { text: 'Carga Lenta', cls: 'b-slow' };
+  if(watts < 15) return { text: 'Carga Estándar', cls: 'b-std' };
+  if(watts < 20) return { text: 'Carga Rápida', cls: 'b-fast' };
+  return { text: 'Carga Turbo', cls: 'b-turbo' };
+}
+
+function resetMeasurement(){
+  const now = Date.now();
+  const pct = bat ? Math.round(bat.level * 100) : 0;
+  sessionStartMs = now;
+  startPct = bat ? pct : null;
+  lastPct = bat ? pct : null;
+  lastTs = now;
+  chargeRatePerMin = null;
+  drainRatePerMin = null;
+  estWatts = 0;
+  scratchBuffer = [];
+
+  const st = bat ? (bat.charging ? 'Cargando (reiniciado)' : 'Sin cargar (reiniciado)') : '--';
+  document.getElementById('bState').textContent = `${pct}% · ${st}`;
+  document.getElementById('bRateLbl').textContent = 'Tasa Real';
+  document.getElementById('bRate').textContent = '0.00 %/min';
+  document.getElementById('bPower').textContent = '0 W';
+  document.getElementById('bEtaLbl').textContent = 'Tiempo al 100%';
+  document.getElementById('bEta').textContent = '0 min';
+
+  const badge = document.getElementById('bClass');
+  badge.textContent = 'Sin medición';
+  badge.className = 'badge b-idle';
+
+  document.getElementById('batTip').textContent =
+    'Medición reiniciada a 0. Esperando cambio de porcentaje para calcular tasa real, potencia estimada o consumo.';
+  renderDeviceInfo();
 }
 
 function renderBat(){
   if(!bat) return;
   const pct = Math.round(bat.level * 100);
   const now = Date.now();
-  if(lastPct !== null && lastTs !== null && pct > lastPct && bat.charging){
-    const mins = (now - lastTs) / 60000;
-    if(mins > 0.05) ratePerMin = (pct - lastPct) / mins;
+  scratchBuffer.push({ pct, now, charging: bat.charging });
+  if(scratchBuffer.length > 30) scratchBuffer.shift();
+
+  if(startPct === null) startPct = pct;
+
+  if(bat.charging){
+    drainRatePerMin = null;
+    if(lastPct !== null && lastTs !== null && pct > lastPct){
+      const mins = (now - lastTs) / 60000;
+      if(mins > 0.02){
+        chargeRatePerMin = (pct - lastPct) / mins;
+        estWatts = Math.max(1, Math.round(chargeRatePerMin * 12));
+      }
+    }
+    if(lastPct === null || pct !== lastPct){
+      lastPct = pct;
+      lastTs = now;
+    }
+
+    document.getElementById('bState').textContent = `${pct}% · Cargando`;
+    document.getElementById('bRateLbl').textContent = 'Tasa de Carga';
+    document.getElementById('bRate').textContent = chargeRatePerMin ? `${chargeRatePerMin.toFixed(2)} %/min` : '0.00 %/min';
+    document.getElementById('bPower').textContent = `${estWatts} W`;
+    document.getElementById('bEtaLbl').textContent = 'Tiempo al 100%';
+    document.getElementById('bEta').textContent = (chargeRatePerMin && pct < 100)
+      ? `~${Math.max(1, Math.round((100 - pct) / chargeRatePerMin))} min`
+      : '0 min';
+
+    const hasMeas = Boolean(chargeRatePerMin && estWatts > 0);
+    const c = classifyByWatts(estWatts, hasMeas);
+    const badge = document.getElementById('bClass');
+    badge.textContent = c.text;
+    badge.className = 'badge ' + c.cls;
+
+    if(pct >= 80){
+      document.getElementById('batTip').textContent =
+        'Batería en 80% o más: muchos equipos reducen la potencia a propósito para cuidar la celda, por lo que la velocidad puede verse menor que en carga baja.';
+    } else if(!hasMeas){
+      document.getElementById('batTip').textContent =
+        'Cargador detectado: aguardando que suba al menos 1% de batería para calcular la velocidad real y la potencia estimada.';
+    } else {
+      document.getElementById('batTip').textContent =
+        'Potencia y tiempo restantes estimados según el avance real del porcentaje de carga.';
+    }
+  } else {
+    chargeRatePerMin = null;
+    estWatts = 0;
+
+    if(lastPct !== null && lastTs !== null && pct < lastPct){
+      const mins = (now - lastTs) / 60000;
+      if(mins > 0.02){
+        drainRatePerMin = (lastPct - pct) / mins;
+      }
+    }
+    if(lastPct === null || pct !== lastPct){
+      lastPct = pct;
+      lastTs = now;
+    }
+
+    document.getElementById('bState').textContent = `${pct}% · Sin cargar`;
+    document.getElementById('bRateLbl').textContent = 'Consumo (Descarga)';
+    document.getElementById('bRate').textContent = drainRatePerMin ? `-${drainRatePerMin.toFixed(2)} %/min` : '0.00 %/min';
+    document.getElementById('bPower').textContent = '0 W';
+    document.getElementById('bEtaLbl').textContent = 'Autonomía estimada';
+    document.getElementById('bEta').textContent = (drainRatePerMin && pct > 0)
+      ? `~${Math.max(1, Math.round(pct / drainRatePerMin))} min`
+      : '0 min';
+
+    const badge = document.getElementById('bClass');
+    if(drainRatePerMin && drainRatePerMin > 0){
+      badge.textContent = 'Descargando';
+      badge.className = 'badge b-drain';
+      document.getElementById('batTip').textContent =
+        `Consumo medido de ${drainRatePerMin.toFixed(2)} %/min en uso actual.`;
+    } else {
+      badge.textContent = 'Sin medición';
+      badge.className = 'badge b-idle';
+      document.getElementById('batTip').textContent =
+        'Sin cargador conectado: se medirá el consumo (%/min) cuando baje el porcentaje de batería.';
+    }
   }
-  if(lastPct === null || pct !== lastPct){ lastPct = pct; lastTs = now; }
 
-  document.getElementById('bState').textContent = `${pct}% · ${bat.charging ? 'Cargando' : 'Sin cargar'}`;
-  document.getElementById('bRate').textContent = ratePerMin ? `${ratePerMin.toFixed(2)} %/min` : 'Midiendo...';
-  const estW = ratePerMin ? Math.max(2, Math.round(ratePerMin * 12)) : (bat.charging ? 10 : 0);
-  document.getElementById('bPower').textContent = bat.charging ? `~${estW} W` : '0 W';
-  document.getElementById('bEta').textContent = (bat.charging && ratePerMin && pct < 100)
-    ? `~${Math.round((100 - pct) / ratePerMin)} min` : (pct >= 100 ? '100%' : '--');
-
-  const c = classify(ratePerMin);
-  const badge = document.getElementById('bClass');
-  badge.textContent = c.text;
-  badge.className = 'badge ' + c.cls;
+  renderDeviceInfo();
 }
 
 async function initBat(){
   const note = document.getElementById('batNote');
   if(!('getBattery' in navigator)){
-    note.textContent = 'Este navegador (por ejemplo Safari en iOS) no expone la API de batería. Podés anotar comparativas manualmente.';
+    note.textContent = 'Este navegador (por ejemplo Safari en iOS) no expone la API de batería. Podés reiniciar o anotar comparativas manualmente.';
     return;
   }
   try{
     bat = await navigator.getBattery();
     requestWake();
-    note.textContent = 'Midiendo en tiempo real cuánto tarda en subir cada % de carga.';
+    note.textContent = 'Midiendo en tiempo real carga (%/min y W estimados) y descarga (%/min). Usá "Reiniciar medición" al cambiar de cable o cargador.';
+    resetMeasurement();
     renderBat();
-    ['levelchange', 'chargingchange'].forEach(ev => bat.addEventListener(ev, renderBat));
+    bat.addEventListener('chargingchange', () => {
+      resetMeasurement();
+      renderBat();
+    });
+    bat.addEventListener('levelchange', renderBat);
   } catch(e){
     note.textContent = 'No fue posible acceder al estado de batería.';
   }
@@ -168,11 +322,16 @@ async function initBat(){
 
 function saveSample(){
   const name = document.getElementById('cableName').value.trim() || 'Prueba de cable';
-  const rate = ratePerMin ? `${ratePerMin.toFixed(2)} %/min` : 'Sin tasa';
-  const cls = classify(ratePerMin).text;
+  const hasChargeMeas = Boolean(bat && bat.charging && chargeRatePerMin && estWatts > 0);
+  const rate = hasChargeMeas
+    ? `${chargeRatePerMin.toFixed(2)} %/min`
+    : (drainRatePerMin ? `-${drainRatePerMin.toFixed(2)} %/min` : '0.00 %/min');
+  const cls = hasChargeMeas
+    ? classifyByWatts(estWatts, true).text
+    : (drainRatePerMin ? 'Descarga' : 'Sin medición');
   const hora = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
   const list = JSON.parse(localStorage.getItem('mml_carga_hist') || '[]');
-  list.unshift({ name, rate, cls, hora });
+  list.unshift({ name, watts: hasChargeMeas ? estWatts : 0, rate, cls, hora });
   localStorage.setItem('mml_carga_hist', JSON.stringify(list.slice(0, 8)));
   renderHist();
 }
@@ -182,12 +341,52 @@ function renderHist(){
   const box = document.getElementById('histBox');
   if(!list.length){ box.textContent = 'Todavía no hay pruebas guardadas.'; return; }
   box.innerHTML = list.map(i =>
-    `<div class="hist-item"><span><strong>${i.name}</strong> <span class="muted">(${i.hora})</span></span><span class="mono">${i.rate} · ${i.cls}</span></div>`
+    `<div class="hist-item"><span><strong>${i.name}</strong> <span class="muted">(${i.hora})</span></span><span class="mono">${i.watts || 0} W · ${i.rate} · ${i.cls}</span></div>`
   ).join('');
+}
+
+function renderDeviceInfo(){
+  const ua = navigator.userAgent || '';
+  let osLabel = 'Navegador web';
+  if(/Android/i.test(ua)) osLabel = 'Android';
+  else if(/iPhone|iPad|iPod/i.test(ua)) osLabel = 'iPhone / iPad (iOS)';
+  else if(/Windows/i.test(ua)) osLabel = 'Windows';
+  else if(/Mac/i.test(ua)) osLabel = 'macOS';
+  else if(/Linux/i.test(ua)) osLabel = 'Linux';
+
+  const cores = navigator.hardwareConcurrency ? `${navigator.hardwareConcurrency} núcleos` : 'No informado';
+  const mem = navigator.deviceMemory ? `~${navigator.deviceMemory} GB RAM` : 'No informado';
+  const screenTxt = `${window.screen.width}×${window.screen.height} (@${window.devicePixelRatio || 1}x)`;
+  const conn = navigator.connection && navigator.connection.effectiveType
+    ? navigator.connection.effectiveType.toUpperCase()
+    : (navigator.onLine ? 'Online' : 'Offline');
+
+  const elapsedMin = Math.max(0, Math.floor((Date.now() - sessionStartMs) / 60000));
+  const currentPct = bat ? Math.round(bat.level * 100) : null;
+  const deltaPct = (currentPct !== null && startPct !== null) ? (currentPct - startPct) : 0;
+  const deltaTxt = currentPct !== null ? `${deltaPct >= 0 ? '+' : ''}${deltaPct}% en sesión (${elapsedMin} min)` : `${elapsedMin} min`;
+
+  document.getElementById('devInfoBox').innerHTML =
+    `<strong>Entorno:</strong> ${osLabel} · <strong>Red:</strong> ${conn}<br>` +
+    `<strong>Pantalla:</strong> ${screenTxt} · <strong>Hardware:</strong> ${cores}, ${mem}<br>` +
+    `<strong>Sesión actual:</strong> ${deltaTxt}<br>` +
+    `<span style="font-size:0.78rem;">Nota: por privacidad del navegador, la marca y el modelo exactos del equipo no se exponen a la web.</span>`;
+}
+
+function clearTabMemory(){
+  scratchBuffer.length = 0;
+  scratchBuffer = [];
+  resetMeasurement();
+  if(bat) renderBat();
+  const msg = document.getElementById('memCleanMsg');
+  msg.textContent = 'Memoria de pestaña limpiada y medición reiniciada.';
+  setTimeout(() => { msg.textContent = ''; }, 3000);
 }
 
 initBat();
 renderHist();
+renderDeviceInfo();
+setInterval(renderDeviceInfo, 30000);
 </script>
 </body>
 </html>
