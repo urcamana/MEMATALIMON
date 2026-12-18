@@ -1,5 +1,5 @@
 {
-  "actualizado": "2026-12-17T12:10:02.597Z",
+  "actualizado": "2026-12-18T12:34:49.979Z",
   "items": [
     {
       "id": "1",
@@ -222,6 +222,10 @@
       "checklist": true
     },
     {
+      "id": "127",
+      "checklist": true
+    },
+    {
       "id": "128",
       "checklist": true
     },
@@ -343,6 +347,10 @@
     },
     {
       "id": "200",
+      "checklist": true
+    },
+    {
+      "id": "201",
       "checklist": true
     },
     {
@@ -503,6 +511,10 @@
     },
     {
       "id": "276",
+      "checklist": true
+    },
+    {
+      "id": "282",
       "checklist": true
     },
     {
@@ -786,6 +798,10 @@
       "checklist": true
     },
     {
+      "id": "1061",
+      "checklist": true
+    },
+    {
       "id": "1062",
       "checklist": true
     },
@@ -802,6 +818,10 @@
       "checklist": true
     },
     {
+      "id": "1080",
+      "checklist": true
+    },
+    {
       "id": "1082",
       "checklist": true
     },
@@ -810,7 +830,23 @@
       "checklist": true
     },
     {
+      "id": "1094",
+      "checklist": true
+    },
+    {
       "id": "1097",
+      "checklist": true
+    },
+    {
+      "id": "1098",
+      "checklist": true
+    },
+    {
+      "id": "1099",
+      "checklist": true
+    },
+    {
+      "id": "1104",
       "checklist": true
     },
     {
@@ -827,6 +863,10 @@
     },
     {
       "id": "1128",
+      "checklist": true
+    },
+    {
+      "id": "1129",
       "checklist": true
     },
     {
@@ -930,10 +970,6 @@
       "checklist": false
     },
     {
-      "id": "127",
-      "checklist": false
-    },
-    {
       "id": "129",
       "checklist": false
     },
@@ -1002,10 +1038,6 @@
       "checklist": false
     },
     {
-      "id": "201",
-      "checklist": false
-    },
-    {
       "id": "202",
       "checklist": false
     },
@@ -1071,10 +1103,6 @@
     },
     {
       "id": "281",
-      "checklist": false
-    },
-    {
-      "id": "282",
       "checklist": false
     },
     {
@@ -1214,7 +1242,15 @@
       "checklist": false
     },
     {
+      "id": "809",
+      "checklist": false
+    },
+    {
       "id": "811",
+      "checklist": false
+    },
+    {
+      "id": "814",
       "checklist": false
     },
     {
@@ -1274,10 +1310,6 @@
       "checklist": false
     },
     {
-      "id": "1099",
-      "checklist": false
-    },
-    {
       "id": "1120",
       "checklist": false
     },
@@ -1287,10 +1319,6 @@
     },
     {
       "id": "1124",
-      "checklist": false
-    },
-    {
-      "id": "1129",
       "checklist": false
     },
     {
@@ -1550,19 +1578,11 @@
       "checklist": false
     },
     {
-      "id": "809",
-      "checklist": false
-    },
-    {
       "id": "810",
       "checklist": false
     },
     {
       "id": "813",
-      "checklist": false
-    },
-    {
-      "id": "814",
       "checklist": false
     },
     {
@@ -1694,6 +1714,10 @@
       "checklist": false
     },
     {
+      "id": "902",
+      "checklist": false
+    },
+    {
       "id": "905",
       "checklist": false
     },
@@ -1735,10 +1759,6 @@
     },
     {
       "id": "1060",
-      "checklist": false
-    },
-    {
-      "id": "1061",
       "checklist": false
     },
     {
@@ -1786,10 +1806,6 @@
       "checklist": false
     },
     {
-      "id": "1080",
-      "checklist": false
-    },
-    {
       "id": "1081",
       "checklist": false
     },
@@ -1834,19 +1850,11 @@
       "checklist": false
     },
     {
-      "id": "1094",
-      "checklist": false
-    },
-    {
       "id": "1095",
       "checklist": false
     },
     {
       "id": "1096",
-      "checklist": false
-    },
-    {
-      "id": "1098",
       "checklist": false
     },
     {
@@ -1863,10 +1871,6 @@
     },
     {
       "id": "1103",
-      "checklist": false
-    },
-    {
-      "id": "1104",
       "checklist": false
     },
     {
@@ -1918,6 +1922,10 @@
       "checklist": false
     },
     {
+      "id": "1126",
+      "checklist": false
+    },
+    {
       "id": "1127",
       "checklist": false
     },
@@ -1955,6 +1963,10 @@
     },
     {
       "id": "7",
+      "checklist": false
+    },
+    {
+      "id": "31",
       "checklist": false
     },
     {
@@ -2102,15 +2114,7 @@
       "checklist": false
     },
     {
-      "id": "902",
-      "checklist": false
-    },
-    {
       "id": "903",
-      "checklist": false
-    },
-    {
-      "id": "1126",
       "checklist": false
     },
     {
@@ -2147,10 +2151,6 @@
     },
     {
       "id": "22",
-      "checklist": false
-    },
-    {
-      "id": "31",
       "checklist": false
     },
     {
@@ -2195,6 +2195,10 @@
     },
     {
       "id": "255",
+      "checklist": false
+    },
+    {
+      "id": "257",
       "checklist": false
     },
     {
@@ -2267,6 +2271,10 @@
     },
     {
       "id": "896",
+      "checklist": false
+    },
+    {
+      "id": "898",
       "checklist": false
     },
     {
@@ -2346,10 +2354,6 @@
       "checklist": false
     },
     {
-      "id": "898",
-      "checklist": false
-    },
-    {
       "id": "904",
       "checklist": false
     },
@@ -2378,6 +2382,10 @@
       "checklist": false
     },
     {
+      "id": "1141",
+      "checklist": false
+    },
+    {
       "id": "32",
       "checklist": false
     },
@@ -2394,15 +2402,7 @@
       "checklist": false
     },
     {
-      "id": "257",
-      "checklist": false
-    },
-    {
       "id": "401",
-      "checklist": false
-    },
-    {
-      "id": "1141",
       "checklist": false
     },
     {
@@ -2434,6 +2434,18 @@
       "checklist": false
     },
     {
+      "id": "418",
+      "checklist": false
+    },
+    {
+      "id": "1116",
+      "checklist": false
+    },
+    {
+      "id": "1135",
+      "checklist": false
+    },
+    {
       "id": "1137",
       "checklist": false
     },
@@ -2458,19 +2470,7 @@
       "checklist": false
     },
     {
-      "id": "418",
-      "checklist": false
-    },
-    {
       "id": "421",
-      "checklist": false
-    },
-    {
-      "id": "1116",
-      "checklist": false
-    },
-    {
-      "id": "1135",
       "checklist": false
     },
     {
