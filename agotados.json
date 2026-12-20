@@ -1,5 +1,5 @@
 {
-  "actualizado": "2026-12-19T19:17:24.096Z",
+  "actualizado": "2026-12-20T11:57:34.722Z",
   "items": [
     {
       "id": "1",
@@ -579,7 +579,7 @@
     },
     {
       "id": "321",
-      "checklist": true
+      "checklist": false
     },
     {
       "id": "322",
